@@ -1,0 +1,32 @@
+# Changelog
+
+All notable changes to `vectorhouse-local` will be documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.0] - 2026-12-29
+
+### Added
+- Five-crate Rust workspace (`vectorhouse-index`, `vectorhouse-gateway`, `vectorhouse-vcr`, `vectorhouse-api`, `vectorhoused`) targeting MSRV `1.95.0` under MIT license.
+- `vectorhouse-index`:
+  - Deterministic pure-Rust HNSW graph index + exact scan backend with cosine, dot-product, and L2 metrics.
+  - Filtered-search fallback guaranteeing deterministic recall under selective metadata filters and soft-deleted tombstones.
+  - SQL-like `filter_string` and Databricks `filters_json` parser/evaluator (`=`, `!=`, `<>`, `<`, `<=`, `>`, `>=`, `IN`, `NOT IN`, `LIKE`, `IS NULL`, `IS NOT NULL`, `AND`/`OR`/`NOT`, parentheses) with `proptest` fuzzing.
+  - Pure-Rust BM25 inverted index and Reciprocal Rank Fusion (RRF) scorer for `HYBRID` search.
+  - Atomic write-sync-rename disk persistence and real Delta-Sync reader/watermark tracker powered by `delta-rs` v1.1.
+- `vectorhouse-gateway`:
+  - Mosaic AI Gateway `/serving-endpoints` and `/serving-endpoints/{name}/invocations` handler (with `/api/2.0` aliases).
+  - Deterministic, unit-norm SHA-256 signed random-projection offline embeddings (unigrams, bigrams, character trigrams).
+  - Deterministic offline mock chat completions matching OpenAI / Mosaic AI Gateway response shapes.
+  - Optional opt-in Ollama HTTP pass-through client (disabled by default).
+  - Per-endpoint token-bucket rate limiter and bounded secret-scrubbed payload audit log.
+- `vectorhouse-api`:
+  - Local OAuth 2.0 `POST /oidc/v1/token` JWT issuer (ephemeral CSPRNG signing key) and Unity Catalog RBAC enforcement returning Databricks `401 UNAUTHENTICATED` / `403 PERMISSION_DENIED` JSON envelopes.
+  - Full Vector Search endpoints CRUD, indexes CRUD (`DIRECT_ACCESS` and `DELTA_SYNC`), `query` (`ANN`/`HYBRID`), `upsert-data`, `delete-data`, and `sync`.
+  - Observability endpoints: `GET /healthz`, `GET /readyz`, `GET /metrics` (Prometheus text exposition).
+- `vectorhouse-vcr`:
+  - Secret-scrubbing HTTP VCR recorder, mandatory post-scrub leak scanner, and `--strict-diff` conformance replayer with `proptest` idempotency tests.
+- `vectorhoused`:
+  - CLI subcommands: `serve`, `init`, `sync`, `query`, `vcr-capture`, `vcr-replay` with documented exit codes `0`/`1`/`2`/`3` and graceful shutdown.
+- CI & release automation:
+  - Ubuntu CI (`fmt`, `clippy -D warnings`, `test`, `doc -D warnings`, `msrv 1.95.0`, `cargo-deny`, VCR leak scan), advisory macOS CI, and Linux/macOS release workflows.

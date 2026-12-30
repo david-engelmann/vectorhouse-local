@@ -1,0 +1,59 @@
+name: Release (macOS Binaries, Advisory)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and attach (e.g. v0.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    name: Build & Attach (${{ matrix.target }})
+    runs-on: macos-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [aarch64-apple-darwin, x86_64-apple-darwin]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+      - name: Install system dependencies
+        run: brew install cmake
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Build release binary
+        run: cargo build --release --locked --target ${{ matrix.target }} --bin vectorhoused
+      - name: Package release archive
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          mkdir -p dist
+          ARCHIVE="vectorhoused-${TAG}-${{ matrix.target }}.tar.gz"
+          cp "target/${{ matrix.target }}/release/vectorhoused" vectorhoused
+          tar -czf "dist/${ARCHIVE}" vectorhoused LICENSE README.md
+          shasum -a 256 "dist/${ARCHIVE}" > "dist/${ARCHIVE}.sha256"
+      - name: Upload macOS binaries to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          for i in $(seq 1 40); do
+            if gh release view "${TAG}" >/dev/null 2>&1; then
+              gh release upload "${TAG}" dist/* --clobber
+              echo "Uploaded macOS artifacts for ${TAG} (${{ matrix.target }})"
+              exit 0
+            fi
+            echo "Waiting for GitHub Release ${TAG} (${i}/40)..."
+            sleep 15
+          done
+          echo "Timed out waiting for GitHub Release ${TAG}" >&2
+          exit 1

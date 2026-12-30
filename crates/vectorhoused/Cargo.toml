@@ -1,0 +1,38 @@
+[package]
+name = "vectorhoused"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+documentation = "https://docs.rs/vectorhoused"
+readme = "../../README.md"
+description = "MinIO-style local Databricks Vector Search and Mosaic AI Gateway daemon for offline RAG development and CI."
+keywords = ["databricks", "vector-search", "rag", "ai-gateway", "cli"]
+categories = ["command-line-utilities", "database-implementations"]
+
+[[bin]]
+name = "vectorhoused"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+axum.workspace = true
+clap.workspace = true
+reqwest.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+vectorhouse-api = { version = "0.1.0", path = "../vectorhouse-api" }
+vectorhouse-index = { version = "0.1.0", path = "../vectorhouse-index" }
+vectorhouse-vcr = { version = "0.1.0", path = "../vectorhouse-vcr" }
+
+[dev-dependencies]
+arrow.workspace = true
+deltalake.workspace = true
+tempfile.workspace = true
+tower.workspace = true

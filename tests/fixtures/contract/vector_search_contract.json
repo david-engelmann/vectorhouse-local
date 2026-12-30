@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "captured_at": "2026-12-29T00:00:00Z",
+  "source": "synthetic-contract-fixture",
+  "interactions": [
+    {
+      "name": "healthz",
+      "request": {
+        "method": "GET",
+        "path": "/healthz",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {},
+        "body": {
+          "status": "ok"
+        }
+      },
+      "note": "Offline daemon liveness check"
+    },
+    {
+      "name": "unauthenticated_list_endpoints",
+      "request": {
+        "method": "GET",
+        "path": "/api/2.0/vector-search/endpoints",
+        "headers": {}
+      },
+      "response": {
+        "status": 401,
+        "headers": {},
+        "body": {
+          "error_code": "UNAUTHENTICATED",
+          "message": "Missing Authorization header.",
+          "error_id": "00000000-0000-0000-0000-000000000000",
+          "request_id": "00000000-0000-0000-0000-000000000000"
+        }
+      },
+      "note": "Verifies Databricks-shaped 401 error envelope"
+    },
+    {
+      "name": "missing_endpoint_404",
+      "request": {
+        "method": "GET",
+        "path": "/api/2.0/vector-search/endpoints/__vectorhouse_probe_missing__",
+        "headers": {
+          "authorization": "Bearer [REDACTED_TOKEN]"
+        }
+      },
+      "response": {
+        "status": 404,
+        "headers": {},
+        "body": {
+          "error_code": "RESOURCE_DOES_NOT_EXIST",
+          "message": "Vector search endpoint not found.",
+          "error_id": "00000000-0000-0000-0000-000000000000",
+          "request_id": "00000000-0000-0000-0000-000000000000"
+        }
+      },
+      "note": "Verifies Databricks-shaped 404 error envelope"
+    },
+    {
+      "name": "list_serving_endpoints",
+      "request": {
+        "method": "GET",
+        "path": "/serving-endpoints",
+        "headers": {
+          "authorization": "Bearer [REDACTED_TOKEN]"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {},
+        "body": {
+          "endpoints": [
+            {
+              "name": "vectorhouse-embed-128",
+              "task": "llm/v1/embeddings",
+              "endpoint_type": "FOUNDATION_MODEL_API",
+              "creation_timestamp": 0,
+              "last_updated_timestamp": 0,
+              "state": {
+                "ready": "READY",
+                "config_update": "NOT_UPDATING"
+              }
+            }
+          ]
+        }
+      },
+      "note": "Verifies Mosaic AI Gateway serving endpoints list schema"
+    }
+  ]
+}
