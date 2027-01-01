@@ -145,6 +145,10 @@
         <button id="btn-admin" class="active" onclick="setPrincipal('local-admin')">local-admin (ALL_PRIVILEGES)</button>
         <button id="btn-reader" onclick="setPrincipal('local-reader')">local-reader (SELECT only)</button>
         <button id="btn-anon" class="danger" onclick="setPrincipal('anonymous')">anonymous (no Bearer token)</button>
+        <span style="margin-left:auto;font-size:0.74rem;color:var(--muted)">Fault mode:</span>
+        <button id="fault-none" class="teal active" onclick="setSimFault('none')">Healthy</button>
+        <button id="fault-429" class="danger" onclick="setSimFault('429')">429</button>
+        <button id="fault-503" class="danger" onclick="setSimFault('503')">503</button>
       </div>
     </section>
 
@@ -214,6 +218,7 @@
 
     let state = {
       principal: "local-admin",
+      fault: "none",
       deltaVersion: 1,
       syncedVersion: 1,
       docs: [...BASE_DOCS],
@@ -303,6 +308,24 @@
         "No Bearer token (all protected APIs return 401)";
     }
 
+    function setSimFault(mode) {
+      state.fault = mode;
+      ["none", "429", "503"].forEach(m => {
+        const el = document.getElementById("fault-" + m);
+        if (el) el.classList.toggle("active", m === mode);
+      });
+    }
+
+    function maybeInjectFault() {
+      if (state.fault === "429") {
+        return { status: 429, body: makeError("REQUEST_LIMIT_EXCEEDED", "Injected rate limit fault.") };
+      }
+      if (state.fault === "503") {
+        return { status: 503, body: makeError("SERVICE_UNAVAILABLE", "Injected service unavailable fault.") };
+      }
+      return null;
+    }
+
     function runSimQuery() {
       const qStatus = document.getElementById("q-status");
       const qJson = document.getElementById("q-json");
@@ -312,6 +335,14 @@
         qStatus.textContent = "HTTP 401 UNAUTHENTICATED";
         qStatus.className = "hint mono status-err";
         qJson.textContent = JSON.stringify(makeError("UNAUTHENTICATED", "Missing Authorization header."), null, 2);
+        return;
+      }
+      const injected = maybeInjectFault();
+      if (injected) {
+        qTable.innerHTML = "";
+        qStatus.textContent = "HTTP " + injected.status + " " + injected.body.error_code;
+        qStatus.className = "hint mono status-err";
+        qJson.textContent = JSON.stringify(injected.body, null, 2);
         return;
       }
 

@@ -8,7 +8,10 @@ use clap::{Parser, Subcommand};
 use serde_json::json;
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
-use vectorhouse_api::{build_router, AppState, AuthMode, VectorhouseConfig};
+use vectorhouse_api::{
+    build_router, build_tls_acceptor, generate_self_signed_pem, serve_with_tls, AppState, AuthMode,
+    VectorhouseConfig,
+};
 use vectorhouse_vcr::{ProbeSpec, VcrError, VcrRecorder, VcrReplayer};
 
 #[derive(Parser)]
@@ -38,6 +41,9 @@ enum Command {
         /// Explicitly disable bearer authentication for local-only development.
         #[arg(long, default_value_t = false)]
         dev_open: bool,
+        /// Enable native HTTPS/TLS (auto-generates localhost self-signed cert if unset).
+        #[arg(long, default_value_t = false)]
+        tls: bool,
     },
     /// Write a sample `vectorhouse.toml` configuration file.
     Init {
@@ -47,6 +53,9 @@ enum Command {
         /// Overwrite existing file.
         #[arg(long, default_value_t = false)]
         force: bool,
+        /// Generate self-signed localhost TLS cert/key under `.vectorhouse-certs/` and enable `[tls]`.
+        #[arg(long, default_value_t = false)]
+        tls: bool,
     },
     /// Trigger a Delta-Sync refresh (against a running daemon via `--url` or directly against `--config`).
     Sync {
@@ -176,6 +185,7 @@ async fn run(cli: Cli) -> Result<(), RunError> {
             bind,
             data_dir,
             dev_open,
+            tls,
         } => {
             let mut cfg = load_config_or_default(config.as_deref())?;
             if let Some(b) = bind {
@@ -188,20 +198,37 @@ async fn run(cli: Cli) -> Result<(), RunError> {
                 cfg.auth.mode = AuthMode::DevOpen;
                 tracing::warn!("auth.mode overridden to dev_open — local dev only");
             }
+            if tls {
+                cfg.tls.enabled = true;
+                if cfg.tls.cert_path.is_none() || cfg.tls.key_path.is_none() {
+                    cfg.tls.auto_generate_self_signed = true;
+                }
+            }
 
             let bind_addr = cfg.bind.clone();
+            let tls_cfg = cfg.tls.clone();
+            let data_dir = cfg.data_dir.clone();
             let state = AppState::open(cfg).map_err(|e| RunError::Runtime(e.to_string()))?;
             let router = build_router(state.clone());
 
             let listener = TcpListener::bind(&bind_addr)
                 .await
                 .map_err(|e| RunError::Runtime(format!("failed binding `{bind_addr}`: {e}")))?;
-            tracing::info!(addr = %bind_addr, "vectorhoused listening");
 
-            axum::serve(listener, router)
-                .with_graceful_shutdown(shutdown_signal())
-                .await
-                .map_err(|e| RunError::Runtime(format!("server error: {e}")))?;
+            if tls_cfg.enabled {
+                let acceptor = build_tls_acceptor(&tls_cfg, &data_dir)
+                    .map_err(|e| RunError::Runtime(e.to_string()))?;
+                tracing::info!(addr = %bind_addr, mtls = tls_cfg.client_ca_path.is_some(), "vectorhoused listening (TLS)");
+                serve_with_tls(listener, router, acceptor, shutdown_signal())
+                    .await
+                    .map_err(|e| RunError::Runtime(format!("TLS server error: {e}")))?;
+            } else {
+                tracing::info!(addr = %bind_addr, "vectorhoused listening");
+                axum::serve(listener, router)
+                    .with_graceful_shutdown(shutdown_signal())
+                    .await
+                    .map_err(|e| RunError::Runtime(format!("server error: {e}")))?;
+            }
 
             state
                 .shutdown()
@@ -210,14 +237,29 @@ async fn run(cli: Cli) -> Result<(), RunError> {
             tracing::info!("vectorhoused shut down cleanly");
             Ok(())
         }
-        Command::Init { out, force } => {
+        Command::Init { out, force, tls } => {
             if out.exists() && !force {
                 return Err(RunError::Runtime(format!(
                     "config file `{}` already exists (pass --force to overwrite)",
                     out.display()
                 )));
             }
-            fs::write(&out, VectorhouseConfig::sample_toml()).map_err(|e| {
+            let mut content = VectorhouseConfig::sample_toml();
+            if tls {
+                let cert_path = PathBuf::from(".vectorhouse-certs/server.crt");
+                let key_path = PathBuf::from(".vectorhouse-certs/server.key");
+                generate_self_signed_pem(&cert_path, &key_path)
+                    .map_err(|e| RunError::Runtime(e.to_string()))?;
+                content.push_str(
+                    "\n[tls]\nenabled = true\ncert_path = \".vectorhouse-certs/server.crt\"\nkey_path = \".vectorhouse-certs/server.key\"\n# client_ca_path = \".vectorhouse-certs/ca.crt\" # Uncomment for mTLS\n",
+                );
+                println!(
+                    "Generated self-signed TLS cert/key at {} and {}",
+                    cert_path.display(),
+                    key_path.display()
+                );
+            }
+            fs::write(&out, content).map_err(|e| {
                 RunError::Runtime(format!("failed writing `{}`: {e}", out.display()))
             })?;
             println!("Wrote {}", out.display());

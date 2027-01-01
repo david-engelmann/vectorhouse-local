@@ -15,13 +15,15 @@ use tokio::sync::{mpsc, RwLock};
 use uuid::Uuid;
 use vectorhouse_gateway::ServingGateway;
 use vectorhouse_index::{
-    peek_delta_version, read_delta_table, DeltaSyncWatermark, HnswConfig, IndexConfig, QueryType,
-    SearchRequest, SearchResponse, VectorIndex,
+    peek_delta_version, read_delta_incremental, read_delta_table, DeltaIncrementalRead,
+    DeltaSyncWatermark, HnswConfig, IndexConfig, QueryType, SearchRequest, SearchResponse,
+    SparseVector, VectorIndex,
 };
 
 use crate::auth::AuthService;
 use crate::config::VectorhouseConfig;
 use crate::error::ApiError;
+use crate::fault::{FaultController, FaultMode};
 use crate::metrics::MetricsRegistry;
 
 /// Vector Search endpoint status object matching Databricks REST API.
@@ -202,6 +204,12 @@ pub struct QueryIndexRequest {
     /// Optional debug level (`>= 1` includes `debug_info`).
     #[serde(default)]
     pub debug_level: Option<u32>,
+    /// Optional sparse query vector (`{"indices":[...],"values":[...]}` or term-weight map).
+    #[serde(default)]
+    pub query_vector_sparse: Option<Value>,
+    /// Optional column names passed to the deterministic cross-column reranker.
+    #[serde(default)]
+    pub columns_to_rerank: Option<Vec<String>>,
 }
 
 /// Internal persisted metadata envelope (`state.json`).
@@ -239,6 +247,8 @@ pub struct AppState {
     pub gateway: Arc<ServingGateway>,
     /// Prometheus metrics registry.
     pub metrics: Arc<MetricsRegistry>,
+    /// Runtime fault injection controller.
+    pub fault: FaultController,
     catalog: Arc<RwLock<CatalogState>>,
     event_tx: mpsc::Sender<OperationalEvent>,
     ready: Arc<std::sync::atomic::AtomicBool>,
@@ -275,6 +285,7 @@ impl AppState {
             auth,
             gateway,
             metrics,
+            fault: FaultController::new(FaultMode::None),
             catalog: Arc::new(RwLock::new(CatalogState {
                 endpoints,
                 index_meta,
@@ -776,42 +787,176 @@ impl AppState {
             }
         }
 
-        let mut delta_read =
-            read_delta_table(&table_uri, &self.config.delta_storage_options).await?;
-        self.maybe_embed_rows(
-            &mut delta_read.rows,
-            embed_col.as_deref(),
-            embed_ep.as_deref(),
-            &vec_col,
-            dim,
-        )
-        .await?;
-
-        let watermark = DeltaSyncWatermark {
-            table_uri: delta_read.table_uri,
-            version: delta_read.version,
-            last_synced_at_ms: Utc::now().timestamp_millis(),
-            row_count: delta_read.rows.len(),
-        };
-
-        let (upsert_res, row_count) = {
+        let (watermark, sync_mode, upsert_res, row_count) = if !force {
+            if let Some(wm) = &last_wm {
+                match read_delta_incremental(
+                    &table_uri,
+                    &self.config.delta_storage_options,
+                    wm.version,
+                )
+                .await?
+                {
+                    DeltaIncrementalRead::Incremental {
+                        table_uri: resolved_uri,
+                        version,
+                        mut upserts,
+                        delete_rows,
+                        used_cdf,
+                    } => {
+                        self.maybe_embed_rows(
+                            &mut upserts,
+                            embed_col.as_deref(),
+                            embed_ep.as_deref(),
+                            &vec_col,
+                            dim,
+                        )
+                        .await?;
+                        let mut guard = self.catalog.write().await;
+                        let engine = guard.indexes.get_mut(name).ok_or_else(|| {
+                            ApiError::NotFound(format!("Vector search index `{name}` not found."))
+                        })?;
+                        let pk_col = engine.config().primary_key.clone();
+                        let del_pks: Vec<String> = delete_rows
+                            .iter()
+                            .filter_map(|r| match r.get(&pk_col) {
+                                Some(Value::String(s)) if !s.is_empty() => Some(s.clone()),
+                                Some(Value::Number(n)) => Some(n.to_string()),
+                                Some(Value::Bool(b)) => Some(b.to_string()),
+                                _ => None,
+                            })
+                            .collect();
+                        if !del_pks.is_empty() {
+                            engine.delete_keys(&del_pks);
+                        }
+                        let res = engine.upsert_rows(upserts)?;
+                        let count = engine.len();
+                        let new_wm = DeltaSyncWatermark {
+                            table_uri: resolved_uri,
+                            version,
+                            last_synced_at_ms: Utc::now().timestamp_millis(),
+                            row_count: count,
+                        };
+                        engine.set_watermark(new_wm.clone());
+                        engine.save_to_path(&index_file_path(&self.config.data_dir, name))?;
+                        let mode_label = if used_cdf {
+                            "INCREMENTAL_CDF"
+                        } else {
+                            "INCREMENTAL_APPEND"
+                        };
+                        if let Some(meta) = guard.index_meta.get_mut(name) {
+                            meta.status.indexed_row_count = count;
+                            meta.status.detailed_state = "ONLINE_NO_PENDING_UPDATE".to_string();
+                            meta.status.message = format!(
+                                "Synced Delta version {} ({} rows, {mode_label}).",
+                                new_wm.version, count
+                            );
+                            meta.last_sync_watermark = Some(new_wm.clone());
+                        }
+                        (new_wm, mode_label, res, count)
+                    }
+                    DeltaIncrementalRead::FullRefresh(mut delta_read) => {
+                        self.maybe_embed_rows(
+                            &mut delta_read.rows,
+                            embed_col.as_deref(),
+                            embed_ep.as_deref(),
+                            &vec_col,
+                            dim,
+                        )
+                        .await?;
+                        let new_wm = DeltaSyncWatermark {
+                            table_uri: delta_read.table_uri,
+                            version: delta_read.version,
+                            last_synced_at_ms: Utc::now().timestamp_millis(),
+                            row_count: delta_read.rows.len(),
+                        };
+                        let mut guard = self.catalog.write().await;
+                        let engine = guard.indexes.get_mut(name).ok_or_else(|| {
+                            ApiError::NotFound(format!("Vector search index `{name}` not found."))
+                        })?;
+                        let res = engine.replace_all(delta_read.rows, new_wm.clone())?;
+                        let count = engine.len();
+                        engine.save_to_path(&index_file_path(&self.config.data_dir, name))?;
+                        if let Some(meta) = guard.index_meta.get_mut(name) {
+                            meta.status.indexed_row_count = count;
+                            meta.status.detailed_state = "ONLINE_NO_PENDING_UPDATE".to_string();
+                            meta.status.message = format!(
+                                "Synced Delta version {} ({} rows, FULL_REFRESH).",
+                                new_wm.version, count
+                            );
+                            meta.last_sync_watermark = Some(new_wm.clone());
+                        }
+                        (new_wm, "FULL_REFRESH", res, count)
+                    }
+                }
+            } else {
+                let mut delta_read =
+                    read_delta_table(&table_uri, &self.config.delta_storage_options).await?;
+                self.maybe_embed_rows(
+                    &mut delta_read.rows,
+                    embed_col.as_deref(),
+                    embed_ep.as_deref(),
+                    &vec_col,
+                    dim,
+                )
+                .await?;
+                let new_wm = DeltaSyncWatermark {
+                    table_uri: delta_read.table_uri,
+                    version: delta_read.version,
+                    last_synced_at_ms: Utc::now().timestamp_millis(),
+                    row_count: delta_read.rows.len(),
+                };
+                let mut guard = self.catalog.write().await;
+                let engine = guard.indexes.get_mut(name).ok_or_else(|| {
+                    ApiError::NotFound(format!("Vector search index `{name}` not found."))
+                })?;
+                let res = engine.replace_all(delta_read.rows, new_wm.clone())?;
+                let count = engine.len();
+                engine.save_to_path(&index_file_path(&self.config.data_dir, name))?;
+                if let Some(meta) = guard.index_meta.get_mut(name) {
+                    meta.status.indexed_row_count = count;
+                    meta.status.detailed_state = "ONLINE_NO_PENDING_UPDATE".to_string();
+                    meta.status.message = format!(
+                        "Synced Delta version {} ({} rows, FULL_REFRESH).",
+                        new_wm.version, count
+                    );
+                    meta.last_sync_watermark = Some(new_wm.clone());
+                }
+                (new_wm, "FULL_REFRESH", res, count)
+            }
+        } else {
+            let mut delta_read =
+                read_delta_table(&table_uri, &self.config.delta_storage_options).await?;
+            self.maybe_embed_rows(
+                &mut delta_read.rows,
+                embed_col.as_deref(),
+                embed_ep.as_deref(),
+                &vec_col,
+                dim,
+            )
+            .await?;
+            let new_wm = DeltaSyncWatermark {
+                table_uri: delta_read.table_uri,
+                version: delta_read.version,
+                last_synced_at_ms: Utc::now().timestamp_millis(),
+                row_count: delta_read.rows.len(),
+            };
             let mut guard = self.catalog.write().await;
             let engine = guard.indexes.get_mut(name).ok_or_else(|| {
                 ApiError::NotFound(format!("Vector search index `{name}` not found."))
             })?;
-            let res = engine.replace_all(delta_read.rows, watermark.clone())?;
+            let res = engine.replace_all(delta_read.rows, new_wm.clone())?;
             let count = engine.len();
             engine.save_to_path(&index_file_path(&self.config.data_dir, name))?;
             if let Some(meta) = guard.index_meta.get_mut(name) {
                 meta.status.indexed_row_count = count;
                 meta.status.detailed_state = "ONLINE_NO_PENDING_UPDATE".to_string();
                 meta.status.message = format!(
-                    "Synced Delta version {} ({} rows).",
-                    watermark.version, count
+                    "Synced Delta version {} ({} rows, FULL_REFRESH).",
+                    new_wm.version, count
                 );
-                meta.last_sync_watermark = Some(watermark.clone());
+                meta.last_sync_watermark = Some(new_wm.clone());
             }
-            (res, count)
+            (new_wm, "FULL_REFRESH", res, count)
         };
         self.persist_catalog_only().await?;
         self.metrics.syncs_total.fetch_add(1, Ordering::Relaxed);
@@ -823,6 +968,7 @@ impl AppState {
 
         Ok(json!({
             "status": "SYNCED",
+            "sync_mode": sync_mode,
             "delta_version": watermark.version,
             "indexed_row_count": row_count,
             "success_row_count": upsert_res.success_row_count,
@@ -875,15 +1021,26 @@ impl AppState {
             (ep, engine.config().dimension)
         };
 
-        let query_vector = match (req.query_vector, req.query_text.as_deref()) {
-            (Some(vec), _) => vec,
-            (None, Some(text)) => {
+        let sparse_vector = match &req.query_vector_sparse {
+            Some(v) => Some(SparseVector::from_json(v).ok_or_else(|| {
+                ApiError::InvalidParameter(
+                    "invalid query_vector_sparse; expected {\"indices\":[...],\"values\":[...]} or term-weight map"
+                        .into(),
+                )
+            })?),
+            None => None,
+        };
+
+        let query_vector = match (req.query_vector, req.query_text.as_deref(), &sparse_vector) {
+            (Some(vec), _, _) => vec,
+            (None, Some(text), _) => {
                 let model = embed_ep.as_deref().unwrap_or("vectorhouse-embed-128");
                 self.gateway.embed_single(model, text, Some(dim)).await?
             }
-            (None, None) => {
+            (None, None, Some(_)) => Vec::new(),
+            (None, None, None) => {
                 return Err(ApiError::InvalidParameter(
-                    "query requires either `query_text` or `query_vector`".into(),
+                    "query requires `query_text`, `query_vector`, or `query_vector_sparse`".into(),
                 ));
             }
         };
@@ -897,6 +1054,8 @@ impl AppState {
             filters_json: req.filters_json,
             filter_string: req.filter_string,
             score_threshold: req.score_threshold,
+            query_vector_sparse: sparse_vector,
+            columns_to_rerank: req.columns_to_rerank,
         };
 
         let response: SearchResponse = {
@@ -943,6 +1102,7 @@ impl AppState {
                         "response_time": response.response_time_ms,
                         "ann_time": response.ann_time_ms,
                         "hybrid_time": response.hybrid_time_ms,
+                        "rerank_time": response.rerank_time_ms,
                     }),
                 );
             }

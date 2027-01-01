@@ -427,6 +427,7 @@ async fn full_offline_rag_lifecycle_and_restart_persistence() {
         )
         .await;
     assert_eq!(s1["status"], "SYNCED");
+    assert_eq!(s1["sync_mode"], "INCREMENTAL_APPEND");
     assert_eq!(s1["delta_version"], 2);
     assert_eq!(s1["indexed_row_count"], 3);
 
@@ -461,7 +462,89 @@ async fn full_offline_rag_lifecycle_and_restart_persistence() {
     assert!(metrics.contains("vectorhouse_queries_total 2"));
     assert!(metrics.contains("vectorhouse_syncs_total 2"));
 
-    // 9. Embedded Web Console UI and admin audit endpoint.
+    // 9. Query with columns_to_rerank + query_vector_sparse.
+    let (status, q_rr) = app
+        .json_call(
+            Method::POST,
+            "/api/2.0/vector-search/indexes/main.rag.delta_idx/query",
+            Some(&reader_tok),
+            Some(json!({
+                "columns": ["id", "text"],
+                "query_text": "mosaic ai gateway",
+                "query_type": "HYBRID",
+                "columns_to_rerank": ["text"],
+                "query_vector_sparse": {"mosaic": 2.0, "gateway": 1.5},
+                "num_results": 2,
+                "debug_level": 1
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(q_rr["result"]["data_array"][0][0], "d3");
+    assert!(q_rr["debug_info"]["rerank_time"].is_number());
+
+    // 10. Runtime fault injection: reader denied (403), admin injects 429 & 503 then clears.
+    let (status, _) = app
+        .json_call(
+            Method::POST,
+            "/api/2.0/vectorhouse/fault",
+            Some(&reader_tok),
+            Some(json!({"mode": "unavailable"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let (status, _) = app
+        .json_call(
+            Method::POST,
+            "/api/2.0/vectorhouse/fault",
+            Some(&admin_tok),
+            Some(json!({"mode": "rate_limit", "retry_after_secs": 3})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, rl) = app
+        .json_call(
+            Method::GET,
+            "/api/2.0/vector-search/endpoints",
+            Some(&reader_tok),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(rl["error_code"], "REQUEST_LIMIT_EXCEEDED");
+
+    let (status, _) = app
+        .json_call(
+            Method::POST,
+            "/api/2.0/vectorhouse/fault",
+            Some(&admin_tok),
+            Some(json!({"mode": "unavailable"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, unavail) = app
+        .json_call(
+            Method::GET,
+            "/api/2.0/vector-search/endpoints",
+            Some(&reader_tok),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(unavail["error_code"], "SERVICE_UNAVAILABLE");
+
+    let (status, _) = app
+        .json_call(
+            Method::POST,
+            "/api/2.0/vectorhouse/fault",
+            Some(&admin_tok),
+            Some(json!({"mode": "none"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // 11. Embedded Web Console UI and admin audit endpoint.
     let (status, console_html) = app.call(Method::GET, "/", None, None, vec![]).await;
     assert_eq!(status, StatusCode::OK);
     assert!(console_html.contains("vectorhouse-local"));

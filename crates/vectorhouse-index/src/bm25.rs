@@ -134,6 +134,175 @@ pub fn rrf_fuse(
     ranked
 }
 
+/// Sparse vector representation compatible with Databricks `query_vector_sparse`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SparseVector {
+    /// Non-zero feature/term indices.
+    pub indices: Vec<u32>,
+    /// Corresponding feature weights.
+    pub values: Vec<f32>,
+}
+
+impl SparseVector {
+    /// Parses a sparse vector from either `{ "indices": [...], "values": [...] }` or a term-weight
+    /// JSON object `{ "delta": 1.5, "acid": 1.0 }`.
+    pub fn from_json(value: &serde_json::Value) -> Option<Self> {
+        let obj = value.as_object()?;
+        if let (Some(idx_arr), Some(val_arr)) = (
+            obj.get("indices").and_then(serde_json::Value::as_array),
+            obj.get("values").and_then(serde_json::Value::as_array),
+        ) {
+            if idx_arr.len() != val_arr.len() {
+                return None;
+            }
+            let mut indices = Vec::with_capacity(idx_arr.len());
+            let mut values = Vec::with_capacity(val_arr.len());
+            for (i, v) in idx_arr.iter().zip(val_arr.iter()) {
+                let idx = i.as_u64().and_then(|n| u32::try_from(n).ok())?;
+                let val = v.as_f64()? as f32;
+                if !val.is_finite() {
+                    return None;
+                }
+                indices.push(idx);
+                values.push(val);
+            }
+            return Some(Self { indices, values });
+        }
+
+        // Term-weight map fallback: hash term strings deterministically into u32 indices.
+        let mut indices = Vec::with_capacity(obj.len());
+        let mut values = Vec::with_capacity(obj.len());
+        for (term, w) in obj {
+            let weight = w.as_f64()? as f32;
+            if !weight.is_finite() {
+                return None;
+            }
+            indices.push(fnv1a_32(&term.to_lowercase()));
+            values.push(weight);
+        }
+        Some(Self { indices, values })
+    }
+
+    /// Computes inner product between two sparse vectors.
+    pub fn dot(&self, other: &Self) -> f32 {
+        let map: HashMap<u32, f32> = self
+            .indices
+            .iter()
+            .copied()
+            .zip(self.values.iter().copied())
+            .collect();
+        other
+            .indices
+            .iter()
+            .zip(other.values.iter())
+            .filter_map(|(i, v)| map.get(i).map(|mv| mv * v))
+            .sum()
+    }
+
+    /// Builds a deterministic sparse term-frequency vector from text tokens.
+    pub fn from_text(text: &str) -> Self {
+        let mut counts: HashMap<u32, f32> = HashMap::new();
+        for tok in tokenize(text) {
+            *counts.entry(fnv1a_32(&tok)).or_insert(0.0) += 1.0;
+        }
+        let mut pairs: Vec<(u32, f32)> = counts.into_iter().collect();
+        pairs.sort_by_key(|(i, _)| *i);
+        let (indices, values) = pairs.into_iter().unzip();
+        Self { indices, values }
+    }
+}
+
+fn fnv1a_32(s: &str) -> u32 {
+    let mut hash: u32 = 0x811C_9DC5;
+    for b in s.as_bytes() {
+        hash ^= u32::from(*b);
+        hash = hash.wrapping_mul(0x0100_0193);
+    }
+    hash
+}
+
+/// Deterministic offline cross-column reranker (`columns_to_rerank`).
+///
+/// Combines exact phrase match bonus, query-term coverage, and term frequency across the
+/// requested columns, blended with the incoming candidate score (`0.65 * rerank + 0.35 * base`).
+pub fn rerank_candidates(
+    query_text: &str,
+    columns: &[String],
+    candidates: &[(u64, &serde_json::Map<String, serde_json::Value>, f32)],
+    limit: usize,
+) -> Vec<(u64, f32)> {
+    if candidates.is_empty() || limit == 0 {
+        return Vec::new();
+    }
+    let query_lower = query_text.trim().to_lowercase();
+    let query_terms = tokenize(&query_lower);
+    if query_terms.is_empty() {
+        return candidates
+            .iter()
+            .take(limit)
+            .map(|(id, _, s)| (*id, *s))
+            .collect();
+    }
+
+    let max_base = candidates
+        .iter()
+        .map(|(_, _, s)| *s)
+        .fold(0.0_f32, f32::max)
+        .max(1e-6);
+
+    let mut raw_rerank = Vec::with_capacity(candidates.len());
+    for &(id, row, base) in candidates {
+        let mut combined_text = String::new();
+        for col in columns {
+            if let Some(val) = row.get(col) {
+                if let Some(s) = val.as_str() {
+                    combined_text.push_str(s);
+                    combined_text.push(' ');
+                } else {
+                    combined_text.push_str(&val.to_string());
+                    combined_text.push(' ');
+                }
+            }
+        }
+        let lower = combined_text.to_lowercase();
+        let doc_terms = tokenize(&lower);
+        let mut matched = 0usize;
+        let mut tf_bonus = 0.0_f32;
+        for qt in &query_terms {
+            let count = doc_terms.iter().filter(|dt| *dt == qt).count();
+            if count > 0 {
+                matched += 1;
+                tf_bonus += (1.0 + count as f32).ln();
+            }
+        }
+        let coverage = matched as f32 / query_terms.len() as f32;
+        let phrase_bonus = if !query_lower.is_empty() && lower.contains(&query_lower) {
+            1.5
+        } else {
+            0.0
+        };
+        let rr_score = coverage * 2.0 + tf_bonus * 0.4 + phrase_bonus;
+        raw_rerank.push((id, rr_score, base));
+    }
+
+    let max_rr = raw_rerank
+        .iter()
+        .map(|(_, rr, _)| *rr)
+        .fold(0.0_f32, f32::max)
+        .max(1e-6);
+
+    let mut blended: Vec<(u64, f32)> = raw_rerank
+        .into_iter()
+        .map(|(id, rr, base)| {
+            let score = 0.65 * (rr / max_rr) + 0.35 * (base.max(0.0) / max_base);
+            (id, score)
+        })
+        .collect();
+    blended.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    blended.truncate(limit);
+    blended
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {

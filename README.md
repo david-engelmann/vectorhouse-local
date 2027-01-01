@@ -4,6 +4,8 @@
 
 <p align="center">
   <a href="https://github.com/david-engelmann/vectorhouse-local/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/david-engelmann/vectorhouse-local/ci.yml?branch=main&style=flat-square&label=CI" alt="CI" /></a>
+  <a href="https://crates.io/crates/vectorhoused"><img src="https://img.shields.io/crates/v/vectorhoused?style=flat-square&color=f97316" alt="crates.io" /></a>
+  <a href="https://docs.rs/vectorhouse-api"><img src="https://img.shields.io/docsrs/vectorhouse-api?style=flat-square&label=docs.rs" alt="docs.rs" /></a>
   <a href="https://github.com/david-engelmann/vectorhouse-local/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-3b82f6?style=flat-square" alt="License: MIT" /></a>
   <img src="https://img.shields.io/badge/MSRV-1.95.0-f97316?style=flat-square" alt="MSRV 1.95.0" />
   <a href="https://github.com/david-engelmann/vectorhouse-local/pkgs/container/vectorhouse-local"><img src="https://img.shields.io/badge/GHCR-linux%2Famd64-10b981?style=flat-square" alt="GHCR Container" /></a>
@@ -33,10 +35,10 @@
 
 | | |
 |---|---|
-| **Real Delta-Sync via `delta-rs` v1.1** | `POST .../sync` opens real Delta tables, reads committed Parquet snapshots, skips unchanged versions via watermark tracking (`NO_OP`), and refreshes atomically on new commits. |
-| **Pure-Rust HNSW + Hybrid RRF** | Deterministic HNSW graph + exact scan (`cosine`, `dot_product`, `l2`), filtered-recall fallback, SQL-like `filter_string` + Databricks `filters_json` evaluators, BM25 inverted index, and Reciprocal Rank Fusion (RRF). |
+| **Real Delta-Sync & CDF via `delta-rs` v1.1** | `POST .../sync` reads real Delta `_delta_log` commits incrementally via `_change_data` (CDF `insert`/`update_postimage`/`delete`) or append-only `add` files, skips unchanged versions (`NO_OP`), and falls back cleanly to full refresh on non-CDF overwrites. |
+| **Pure-Rust HNSW + Hybrid RRF + Reranker** | Deterministic HNSW graph + exact scan (`cosine`, `dot_product`, `l2`), filtered-recall fallback, SQL-like `filter_string` + Databricks `filters_json` evaluators, BM25 + RRF, `query_vector_sparse`, and deterministic `columns_to_rerank`. |
 | **Local Mosaic AI Gateway** | `/serving-endpoints/{name}/invocations` serving deterministic unit-norm offline embeddings, mock chat completions, opt-in Ollama pass-through, token-bucket rate limiting (`429`), and secret-scrubbed payload audit logs. |
-| **Production-Style Security & Ops** | Local `/oidc/v1/token` OAuth 2.0 JWT issuance (ephemeral CSPRNG key), Unity Catalog RBAC (`401`/`403` Databricks error envelopes), embedded Web Console UI (`/`), Prometheus `/metrics`, and graceful shutdown. |
+| **Security, TLS/mTLS & Fault Injection** | Local `/oidc/v1/token` OAuth 2.0 JWTs (ephemeral CSPRNG key), UC RBAC (`401`/`403`), native TLS/mTLS (`--tls` / `[tls]`), live fault injection (`/api/2.0/vectorhouse/fault`), embedded Web Console (`/`), and Prometheus `/metrics`. |
 | **VCR Secret Safety** | `vectorhouse-vcr` scrubs tokens, JWTs, AWS keys, signed URLs, emails, and Databricks workspace hosts before saving cassettes and fails CI on any leak or `--strict-diff` mismatch. |
 
 ---
@@ -90,11 +92,15 @@ Use `.build_in_process()` with `tower::ServiceExt::oneshot` for ultra-fast tests
 ## Quickstart
 
 ```bash
-# 1. Generate a local config (synthetic local credentials only)
-cargo run --bin vectorhoused -- init --out vectorhouse.toml
+# Install from crates.io (or prebuilt binary via cargo-binstall)
+cargo install vectorhoused
+# cargo binstall vectorhoused
 
-# 2. Start the daemon (default bind 127.0.0.1:8084; Web Console at http://127.0.0.1:8084/)
-cargo run --bin vectorhoused -- serve --config vectorhouse.toml
+# 1. Generate a local config (add --tls to generate localhost self-signed cert/key)
+vectorhoused init --out vectorhouse.toml
+
+# 2. Start the daemon (default bind 127.0.0.1:8084; add --tls for HTTPS)
+vectorhoused serve --config vectorhouse.toml
 
 # 3. Mint a local OAuth bearer token (default synthetic admin principal)
 TOKEN=$(curl -s -X POST http://127.0.0.1:8084/oidc/v1/token \
@@ -171,8 +177,8 @@ No local binary yet? Try the **[client-side interactive browser simulator](https
 
 | Command | Description |
 | --- | --- |
-| `vectorhoused serve [--config vectorhouse.toml] [--bind 127.0.0.1:8084] [--data-dir ...] [--dev-open]` | Run the HTTP daemon and Web Console with graceful shutdown. |
-| `vectorhoused init [--out vectorhouse.toml] [--force]` | Write a sample config containing only synthetic local dev principals. |
+| `vectorhoused serve [--config vectorhouse.toml] [--bind 127.0.0.1:8084] [--data-dir ...] [--tls] [--dev-open]` | Run the HTTP/HTTPS daemon and Web Console with graceful shutdown. |
+| `vectorhoused init [--out vectorhouse.toml] [--tls] [--force]` | Write a sample config (and optional self-signed localhost TLS cert/key). |
 | `vectorhoused sync --index <full_name> [--config ...] [--url ...] [--force]` | Trigger a `delta-rs` Delta-Sync refresh against local storage or a running daemon. |
 | `vectorhoused query --index <full_name> --text "..." [--num-results 5] [--hybrid] [--filter "..."]` | Query a vector index over HTTP. |
 | `vectorhoused vcr-capture --out tests/fixtures/live [--endpoint ...] [--token-env DATABRICKS_TOKEN]` | Capture scrubbed read-only HTTP fixtures (fails on leak detection). |

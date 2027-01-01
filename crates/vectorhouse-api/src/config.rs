@@ -10,6 +10,7 @@ use vectorhouse_index::{DistanceMetric, SearchEngine};
 
 use crate::error::ApiError;
 use crate::rbac::{Privilege, SecurableGrant};
+use crate::tls::TlsConfig;
 
 /// Authentication enforcement mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -159,6 +160,9 @@ pub struct VectorhouseConfig {
     /// Optional `object_store` storage options passed to `delta-rs` when syncing remote Delta tables.
     #[serde(default)]
     pub delta_storage_options: HashMap<String, String>,
+    /// Native TLS / mTLS listener configuration.
+    #[serde(default)]
+    pub tls: TlsConfig,
 }
 
 fn default_bind() -> String {
@@ -191,6 +195,7 @@ impl Default for VectorhouseConfig {
             gateway: GatewayConfig::default(),
             delta_tables: HashMap::new(),
             delta_storage_options: HashMap::new(),
+            tls: TlsConfig::default(),
         }
     }
 }

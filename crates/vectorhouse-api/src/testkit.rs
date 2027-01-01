@@ -11,6 +11,7 @@ use tokio::task::JoinHandle;
 
 use crate::config::{AuthMode, VectorhouseConfig};
 use crate::error::ApiError;
+use crate::fault::{FaultController, FaultMode};
 use crate::routes::build_router;
 use crate::state::AppState;
 
@@ -18,6 +19,7 @@ use crate::state::AppState;
 pub struct VectorhouseTestServerBuilder {
     config: VectorhouseConfig,
     delta_tables: HashMap<String, String>,
+    initial_fault: FaultMode,
 }
 
 impl Default for VectorhouseTestServerBuilder {
@@ -36,6 +38,7 @@ impl VectorhouseTestServerBuilder {
         Self {
             config,
             delta_tables: HashMap::new(),
+            initial_fault: FaultMode::None,
         }
     }
 
@@ -56,6 +59,12 @@ impl VectorhouseTestServerBuilder {
         self
     }
 
+    /// Configures an initial runtime [`FaultMode`] on the test server.
+    pub fn with_fault(mut self, mode: FaultMode) -> Self {
+        self.initial_fault = mode;
+        self
+    }
+
     /// Builds an isolated in-process server without binding a TCP socket.
     ///
     /// Useful in sandboxed environments or fast unit tests using `tower::ServiceExt::oneshot`.
@@ -66,7 +75,11 @@ impl VectorhouseTestServerBuilder {
         config.data_dir = dir.path().to_path_buf();
         config.delta_tables.extend(self.delta_tables);
 
-        let state = AppState::open(config)?;
+        let mut state = AppState::open(config)?;
+        let initial_fault = self.initial_fault;
+        if initial_fault != FaultMode::None {
+            state.fault = FaultController::new(initial_fault);
+        }
         let router = build_router(state.clone());
 
         Ok(VectorhouseTestServer {
@@ -148,6 +161,11 @@ impl VectorhouseTestServer {
             .auth
             .mint_for_client(client_id)
             .map(|tok| tok.access_token)
+    }
+
+    /// Updates the runtime fault injection mode on the running test server.
+    pub async fn set_fault(&self, mode: FaultMode) {
+        self.state.fault.set(mode).await;
     }
 
     /// Gracefully stops the listener (if running) and flushes persisted state.

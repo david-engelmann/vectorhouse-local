@@ -8,8 +8,10 @@ pub mod hnsw;
 pub mod metric;
 pub mod store;
 
+pub use bm25::{rerank_candidates, rrf_fuse, Bm25Index, SparseVector};
 pub use delta_sync::{
-    peek_delta_version, read_delta_table, resolve_table_url, DeltaSyncWatermark, DeltaTableRead,
+    peek_delta_version, read_delta_incremental, read_delta_table, resolve_table_url,
+    DeltaIncrementalRead, DeltaSyncWatermark, DeltaTableRead,
 };
 pub use error::IndexError;
 pub use filter::{ComparisonOp, FilterExpr, FilterValue};

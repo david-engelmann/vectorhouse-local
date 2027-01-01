@@ -13,7 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Filtered-search fallback guaranteeing deterministic recall under selective metadata filters and soft-deleted tombstones.
   - SQL-like `filter_string` and Databricks `filters_json` parser/evaluator (`=`, `!=`, `<>`, `<`, `<=`, `>`, `>=`, `IN`, `NOT IN`, `LIKE`, `IS NULL`, `IS NOT NULL`, `AND`/`OR`/`NOT`, parentheses) with `proptest` fuzzing.
   - Pure-Rust BM25 inverted index and Reciprocal Rank Fusion (RRF) scorer for `HYBRID` search.
-  - Atomic write-sync-rename disk persistence and real Delta-Sync reader/watermark tracker powered by `delta-rs` v1.1.
+  - Atomic write-sync-rename disk persistence and real Delta-Sync reader/watermark tracker powered by `delta-rs` v1.1 with incremental append and Change Data Feed (`_change_data` `cdc` actions: `insert`, `update_postimage`, `delete`) support.
+  - Sparse query vector scoring (`query_vector_sparse`) and deterministic cross-column reranker (`columns_to_rerank`).
 - `vectorhouse-gateway`:
   - Mosaic AI Gateway `/serving-endpoints` and `/serving-endpoints/{name}/invocations` handler (with `/api/2.0` aliases).
   - Deterministic, unit-norm SHA-256 signed random-projection offline embeddings (unigrams, bigrams, character trigrams).
@@ -22,11 +23,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Per-endpoint token-bucket rate limiter and bounded secret-scrubbed payload audit log.
 - `vectorhouse-api`:
   - Local OAuth 2.0 `POST /oidc/v1/token` JWT issuer (ephemeral CSPRNG signing key) and Unity Catalog RBAC enforcement returning Databricks `401 UNAUTHENTICATED` / `403 PERMISSION_DENIED` JSON envelopes.
-  - Full Vector Search endpoints CRUD, indexes CRUD (`DIRECT_ACCESS` and `DELTA_SYNC`), `query` (`ANN`/`HYBRID`), `upsert-data`, `delete-data`, and `sync`.
+  - Full Vector Search endpoints CRUD, indexes CRUD (`DIRECT_ACCESS` and `DELTA_SYNC`), `query` (`ANN`/`HYBRID`, `query_vector_sparse`, `columns_to_rerank`), `upsert-data`, `delete-data`, and incremental `sync`.
+  - Embedded Web Console UI (`GET /`) with Live Fault Injector, admin audit endpoint (`GET /api/2.0/vectorhouse/audit`), runtime fault injection (`GET/POST /api/2.0/vectorhouse/fault`), native TLS/mTLS listener (`[tls]`), and `VectorhouseTestServer` test harness.
   - Observability endpoints: `GET /healthz`, `GET /readyz`, `GET /metrics` (Prometheus text exposition).
 - `vectorhouse-vcr`:
   - Secret-scrubbing HTTP VCR recorder, mandatory post-scrub leak scanner, and `--strict-diff` conformance replayer with `proptest` idempotency tests.
 - `vectorhoused`:
-  - CLI subcommands: `serve`, `init`, `sync`, `query`, `vcr-capture`, `vcr-replay` with documented exit codes `0`/`1`/`2`/`3` and graceful shutdown.
-- CI & release automation:
-  - Ubuntu CI (`fmt`, `clippy -D warnings`, `test`, `doc -D warnings`, `msrv 1.95.0`, `cargo-deny`, VCR leak scan), advisory macOS CI, and Linux/macOS release workflows.
+  - CLI subcommands: `serve` (with `--tls`), `init` (with `--tls`), `sync`, `query`, `vcr-capture`, `vcr-replay` with documented exit codes `0`/`1`/`2`/`3`, graceful shutdown, and `[package.metadata.binstall]`.
+- Distribution, site & CI:
+  - Product site (`site/index.html`) + interactive browser demo (`site/demo.html`), Docker Compose, Python quickstart, custom dark-mode visuals, Ubuntu CI (`fmt`, `clippy -D warnings`, `test`, `doc -D warnings`, `msrv 1.95.0`, `cargo-deny`, VCR leak scan), GitHub Pages deploy, advisory macOS CI, and Linux/macOS release workflows.

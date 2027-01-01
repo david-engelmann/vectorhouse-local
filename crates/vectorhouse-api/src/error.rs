@@ -56,6 +56,10 @@ pub enum ApiError {
     /// Internal storage, serialization, or upstream error (`500`).
     #[error("{0}")]
     Internal(String),
+
+    /// Service temporarily unavailable (injected fault or draining state, `503`).
+    #[error("{0}")]
+    ServiceUnavailable(String),
 }
 
 impl ApiError {
@@ -79,6 +83,9 @@ impl ApiError {
                 Some(*retry_after_secs),
             ),
             ApiError::Internal(_) => (StatusCode::INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", None),
+            ApiError::ServiceUnavailable(_) => {
+                (StatusCode::SERVICE_UNAVAILABLE, "SERVICE_UNAVAILABLE", None)
+            }
         }
     }
 }

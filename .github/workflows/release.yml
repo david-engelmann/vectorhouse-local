@@ -51,13 +51,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y cmake pkg-config
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Authenticate with crates.io (OIDC Trusted Publishing)
-        id: auth
-        if: ${{ vars.CRATES_IO_BOOTSTRAP != 'true' }}
-        uses: rust-lang/crates-io-auth-action@v1
-      - name: Publish workspace crates
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token || secrets.CRATES_IO_BOOTSTRAP_TOKEN }}
+      - name: Check which workspace crates need publishing
+        id: check
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           CRATES=(vectorhouse-index vectorhouse-vcr vectorhouse-gateway vectorhouse-api vectorhoused)
@@ -70,8 +65,25 @@ jobs:
             fi
           done
           if [ "${#MISSING[@]}" -eq 0 ]; then
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+            echo "missing=" >> "$GITHUB_OUTPUT"
             echo "All workspace crates already published for v${VERSION}"
-          elif [ "${#MISSING[@]}" -eq "${#CRATES[@]}" ]; then
+          else
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+            echo "missing=${MISSING[*]}" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Authenticate with crates.io (OIDC Trusted Publishing)
+        id: auth
+        if: ${{ steps.check.outputs.needed == 'true' && vars.CRATES_IO_BOOTSTRAP != 'true' }}
+        uses: rust-lang/crates-io-auth-action@v1
+      - name: Publish workspace crates
+        if: ${{ steps.check.outputs.needed == 'true' }}
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token || secrets.CRATES_IO_BOOTSTRAP_TOKEN }}
+          MISSING_CRATES: ${{ steps.check.outputs.missing }}
+        run: |
+          read -r -a MISSING <<< "${MISSING_CRATES}"
+          if [ "${#MISSING[@]}" -eq 5 ]; then
             cargo publish --workspace --locked
           else
             for crate in "${MISSING[@]}"; do

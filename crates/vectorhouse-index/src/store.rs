@@ -8,7 +8,7 @@ use std::time::Instant;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::bm25::{rrf_fuse, Bm25Index};
+use crate::bm25::{rerank_candidates, rrf_fuse, Bm25Index, SparseVector};
 use crate::delta_sync::DeltaSyncWatermark;
 use crate::error::IndexError;
 use crate::filter::FilterExpr;
@@ -105,6 +105,10 @@ pub struct SearchRequest {
     pub filter_string: Option<String>,
     /// Optional minimum similarity score threshold.
     pub score_threshold: Option<f32>,
+    /// Optional sparse query vector for lexical/hybrid scoring (`query_vector_sparse`).
+    pub query_vector_sparse: Option<SparseVector>,
+    /// Optional columns passed to the deterministic cross-column reranker (`columns_to_rerank`).
+    pub columns_to_rerank: Option<Vec<String>>,
 }
 
 /// Single search hit containing projected column values and score.
@@ -131,6 +135,8 @@ pub struct SearchResponse {
     pub ann_time_ms: f64,
     /// Hybrid BM25/RRF time in milliseconds (0.0 for pure ANN).
     pub hybrid_time_ms: f64,
+    /// Cross-column reranker time in milliseconds (0.0 when unused).
+    pub rerank_time_ms: f64,
 }
 
 /// Outcome of an upsert batch.
@@ -309,17 +315,37 @@ impl VectorIndex {
         result
     }
 
-    /// Executes an `ANN` or `HYBRID` similarity query with optional metadata filters and score threshold.
+    /// Executes an `ANN`, `HYBRID`, or sparse-vector similarity query with optional filters,
+    /// score threshold, and cross-column reranking.
     pub fn search(&self, req: &SearchRequest) -> Result<SearchResponse, IndexError> {
         let started = Instant::now();
-        validate_vector(&req.query_vector, Some(self.config.dimension))?;
+        let has_dense = !req.query_vector.is_empty();
+        if has_dense {
+            validate_vector(&req.query_vector, Some(self.config.dimension))?;
+        } else if req.query_vector_sparse.is_none() {
+            return Err(IndexError::InvalidVector(
+                "query requires non-empty query_vector or query_vector_sparse".into(),
+            ));
+        }
+
         let filter =
             FilterExpr::parse_combined(req.filters_json.as_deref(), req.filter_string.as_deref())?;
 
         let num_results = req.num_results.clamp(1, 1000);
-        let candidate_k = match req.query_type {
-            QueryType::Ann => num_results,
-            QueryType::Hybrid => (num_results * 3).max(20),
+        let has_rerank = req
+            .columns_to_rerank
+            .as_ref()
+            .is_some_and(|cols| !cols.is_empty())
+            && req
+                .query_text
+                .as_deref()
+                .is_some_and(|t| !t.trim().is_empty());
+        let candidate_k = match (
+            req.query_type,
+            has_rerank || req.query_vector_sparse.is_some(),
+        ) {
+            (QueryType::Ann, false) => num_results,
+            _ => (num_results * 3).max(20),
         };
 
         let ann_start = Instant::now();
@@ -333,31 +359,75 @@ impl VectorIndex {
             filter.as_ref().is_none_or(|f| f.matches(&doc.row))
         };
 
-        let vec_hits = match self.config.engine {
-            SearchEngine::Hnsw => self.hnsw.search(&req.query_vector, candidate_k, predicate),
-            SearchEngine::Exact => {
-                self.exact_search(&req.query_vector, candidate_k, filter.as_ref())
+        let vec_hits = if has_dense {
+            match self.config.engine {
+                SearchEngine::Hnsw => self.hnsw.search(&req.query_vector, candidate_k, predicate),
+                SearchEngine::Exact => {
+                    self.exact_search(&req.query_vector, candidate_k, filter.as_ref())
+                }
             }
+        } else {
+            Vec::new()
         };
         let ann_time_ms = ann_start.elapsed().as_secs_f64() * 1000.0;
 
-        let (ranked, hybrid_time_ms) = match req.query_type {
-            QueryType::Ann => (vec_hits, 0.0),
-            QueryType::Hybrid => {
+        let sparse_hits = match &req.query_vector_sparse {
+            Some(q_sparse) => self.sparse_search(q_sparse, candidate_k, filter.as_ref()),
+            None => Vec::new(),
+        };
+
+        let (mut ranked, hybrid_time_ms) = match (req.query_type, !sparse_hits.is_empty()) {
+            (QueryType::Ann, false) => (vec_hits, 0.0),
+            (QueryType::Ann, true) => {
+                let h_start = Instant::now();
+                let fused = if vec_hits.is_empty() {
+                    sparse_hits
+                } else {
+                    rrf_fuse(&vec_hits, &sparse_hits, DEFAULT_RRF_K, candidate_k)
+                };
+                (fused, h_start.elapsed().as_secs_f64() * 1000.0)
+            }
+            (QueryType::Hybrid, _) => {
                 let h_start = Instant::now();
                 let lex_hits = match req.query_text.as_deref().filter(|s| !s.trim().is_empty()) {
                     Some(q) => self.bm25.search(q, candidate_k, predicate),
                     None => Vec::new(),
                 };
-                let fused = if lex_hits.is_empty() {
-                    let mut v = vec_hits;
-                    v.truncate(num_results);
-                    v
+                let mut fused = if lex_hits.is_empty() {
+                    vec_hits
+                } else if vec_hits.is_empty() {
+                    lex_hits
                 } else {
-                    rrf_fuse(&vec_hits, &lex_hits, DEFAULT_RRF_K, num_results)
+                    rrf_fuse(&vec_hits, &lex_hits, DEFAULT_RRF_K, candidate_k)
                 };
+                if !sparse_hits.is_empty() {
+                    fused = if fused.is_empty() {
+                        sparse_hits
+                    } else {
+                        rrf_fuse(&fused, &sparse_hits, DEFAULT_RRF_K, candidate_k)
+                    };
+                }
                 (fused, h_start.elapsed().as_secs_f64() * 1000.0)
             }
+        };
+
+        let rerank_time_ms = if has_rerank {
+            let r_start = Instant::now();
+            if let (Some(cols), Some(qt)) = (&req.columns_to_rerank, req.query_text.as_deref()) {
+                let cands: Vec<(u64, &Map<String, Value>, f32)> = ranked
+                    .iter()
+                    .filter_map(|&(id, score)| {
+                        let pk = self.pk_by_internal_id.get(&id)?;
+                        let doc = self.docs_by_pk.get(pk)?;
+                        Some((id, &doc.row, score))
+                    })
+                    .collect();
+                ranked = rerank_candidates(qt, cols, &cands, num_results);
+            }
+            r_start.elapsed().as_secs_f64() * 1000.0
+        } else {
+            ranked.truncate(num_results);
+            0.0
         };
 
         let mut columns = if req.columns.is_empty() {
@@ -416,6 +486,7 @@ impl VectorIndex {
             response_time_ms: started.elapsed().as_secs_f64() * 1000.0,
             ann_time_ms,
             hybrid_time_ms,
+            rerank_time_ms,
         })
     }
 
@@ -470,6 +541,38 @@ impl VectorIndex {
                     doc.internal_id,
                     similarity_score(self.config.metric, query, &doc.vector),
                 )
+            })
+            .collect();
+        hits.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        hits.truncate(limit);
+        hits
+    }
+
+    fn sparse_search(
+        &self,
+        query_sparse: &SparseVector,
+        limit: usize,
+        filter: Option<&FilterExpr>,
+    ) -> Vec<(u64, f32)> {
+        let mut hits: Vec<(u64, f32)> = self
+            .docs_by_pk
+            .values()
+            .filter(|doc| filter.is_none_or(|f| f.matches(&doc.row)))
+            .filter_map(|doc| {
+                let doc_sparse = doc
+                    .row
+                    .get("sparse_vector")
+                    .and_then(SparseVector::from_json)
+                    .or_else(|| {
+                        self.config
+                            .text_column
+                            .as_ref()
+                            .and_then(|tc| doc.row.get(tc))
+                            .and_then(Value::as_str)
+                            .map(SparseVector::from_text)
+                    })?;
+                let score = query_sparse.dot(&doc_sparse);
+                (score > 0.0).then_some((doc.internal_id, score))
             })
             .collect();
         hits.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
@@ -544,6 +647,8 @@ mod tests {
                 filters_json: None,
                 filter_string: Some("category != 'storage'".into()),
                 score_threshold: None,
+                query_vector_sparse: None,
+                columns_to_rerank: None,
             })
             .unwrap();
         assert_eq!(ann.hits[0].primary_key, "2");
@@ -559,6 +664,8 @@ mod tests {
                 filters_json: None,
                 filter_string: None,
                 score_threshold: None,
+                query_vector_sparse: None,
+                columns_to_rerank: None,
             })
             .unwrap();
         assert_eq!(hyb.hits.len(), 2);
@@ -573,5 +680,78 @@ mod tests {
         assert_eq!(del.success_row_count, 1);
         assert_eq!(del.failed_primary_keys, vec!["missing"]);
         assert_eq!(idx.len(), 2);
+    }
+
+    #[test]
+    fn sparse_vector_and_reranker_promote_matching_candidates() {
+        let cfg = IndexConfig {
+            name: "main.rag.rerank_idx".into(),
+            primary_key: "id".into(),
+            vector_column: "embedding".into(),
+            text_column: Some("text".into()),
+            dimension: 2,
+            metric: DistanceMetric::Cosine,
+            engine: SearchEngine::Exact,
+            hnsw: HnswConfig::default(),
+        };
+        let mut idx = VectorIndex::new(cfg).unwrap();
+        idx.upsert_rows(vec![
+            json!({
+                "id": "r1",
+                "title": "general overview",
+                "text": "generic cloud guide",
+                "embedding": [1.0, 0.0],
+                "sparse_vector": {"indices": [1, 2], "values": [0.1, 0.1]}
+            })
+            .as_object()
+            .unwrap()
+            .clone(),
+            json!({
+                "id": "r2",
+                "title": "delta cdf sync",
+                "text": "guide about delta cdf sync watermarks",
+                "embedding": [0.8, 0.6],
+                "sparse_vector": {"indices": [1, 2], "values": [1.0, 0.8]}
+            })
+            .as_object()
+            .unwrap()
+            .clone(),
+        ])
+        .unwrap();
+
+        let reranked = idx
+            .search(&SearchRequest {
+                query_vector: vec![1.0, 0.0],
+                query_text: Some("delta cdf sync".into()),
+                query_type: QueryType::Ann,
+                num_results: 2,
+                columns: vec!["id".into(), "title".into()],
+                filters_json: None,
+                filter_string: None,
+                score_threshold: None,
+                query_vector_sparse: None,
+                columns_to_rerank: Some(vec!["title".into(), "text".into()]),
+            })
+            .unwrap();
+        assert_eq!(reranked.hits[0].primary_key, "r2");
+
+        let sparse_only = idx
+            .search(&SearchRequest {
+                query_vector: vec![],
+                query_text: None,
+                query_type: QueryType::Ann,
+                num_results: 1,
+                columns: vec!["id".into()],
+                filters_json: None,
+                filter_string: None,
+                score_threshold: None,
+                query_vector_sparse: Some(SparseVector {
+                    indices: vec![1, 2],
+                    values: vec![1.0, 1.0],
+                }),
+                columns_to_rerank: None,
+            })
+            .unwrap();
+        assert_eq!(sparse_only.hits[0].primary_key, "r2");
     }
 }

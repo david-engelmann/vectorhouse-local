@@ -12,6 +12,7 @@ use serde_json::{json, Value};
 
 use crate::auth::TokenRequestForm;
 use crate::error::ApiError;
+use crate::fault::FaultMode;
 use crate::rbac::Privilege;
 use crate::state::{AppState, CreateIndexRequest, QueryIndexRequest};
 
@@ -25,8 +26,9 @@ pub fn build_router(state: AppState) -> Router {
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz))
         .route("/metrics", get(metrics))
-        // Local admin audit inspection
+        // Local admin audit & runtime fault injection
         .route("/api/2.0/vectorhouse/audit", get(gateway_audit))
+        .route("/api/2.0/vectorhouse/fault", get(get_fault).post(set_fault))
         // Local OAuth 2.0 token issuer
         .route("/oidc/v1/token", post(issue_token))
         // Vector Search endpoints
@@ -105,6 +107,39 @@ async fn gateway_audit(
     )?;
     let entries = state.gateway.audit_snapshot().await;
     Ok((StatusCode::OK, Json(json!({ "entries": entries }))))
+}
+
+async fn get_fault(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<impl IntoResponse, ApiError> {
+    let principal = auth_check(&state, &headers)?;
+    rbac_check(
+        &state,
+        &principal,
+        "vector_search_endpoint",
+        "*",
+        Privilege::Manage,
+    )?;
+    let mode = state.fault.get().await;
+    Ok((StatusCode::OK, Json(mode)))
+}
+
+async fn set_fault(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(mode): Json<FaultMode>,
+) -> Result<impl IntoResponse, ApiError> {
+    let principal = auth_check(&state, &headers)?;
+    rbac_check(
+        &state,
+        &principal,
+        "vector_search_endpoint",
+        "*",
+        Privilege::Manage,
+    )?;
+    state.fault.set(mode.clone()).await;
+    Ok((StatusCode::OK, Json(mode)))
 }
 
 async fn healthz() -> impl IntoResponse {
@@ -214,6 +249,7 @@ async fn create_endpoint(
         &body.name,
         Privilege::Manage,
     )?;
+    state.fault.apply().await?;
     let ep = state
         .create_endpoint(body.name, body.endpoint_type, &principal.subject)
         .await
@@ -235,6 +271,7 @@ async fn list_endpoints(
         "*",
         Privilege::UseEndpoint,
     )?;
+    state.fault.apply().await?;
     let endpoints = state.list_endpoints().await;
     Ok((StatusCode::OK, Json(json!({ "endpoints": endpoints }))))
 }
@@ -373,6 +410,7 @@ async fn query_index(
         &index_name,
         Privilege::Select,
     )?;
+    state.fault.apply().await?;
     let res = state
         .query_index(&index_name, req, &principal.subject)
         .await
@@ -401,6 +439,7 @@ async fn upsert_data(
         &index_name,
         Privilege::Modify,
     )?;
+    state.fault.apply().await?;
     let res = state
         .upsert_data(&index_name, &body.inputs_json, &principal.subject)
         .await
@@ -458,6 +497,7 @@ async fn sync_index(
         &index_name,
         Privilege::Modify,
     )?;
+    state.fault.apply().await?;
     let res = state
         .sync_index(&index_name, query.force, &principal.subject)
         .await
@@ -517,6 +557,7 @@ async fn invoke_serving_endpoint(
         &name,
         Privilege::UseEndpoint,
     )?;
+    state.fault.apply().await?;
     state
         .metrics
         .gateway_invocations_total

@@ -225,6 +225,18 @@
       </section>
 
       <section class="panel">
+        <h2><span>Live Fault Injector (Admin Only)</span><span id="fault-pill" class="pill ok">mode: none</span></h2>
+        <div class="row">
+          <button class="teal" onclick="setFault({ mode: 'none' })">Healthy</button>
+          <button class="danger" onclick="setFault({ mode: 'rate_limit', retry_after_secs: 2 })">Inject 429 Rate Limit</button>
+          <button class="danger" onclick="setFault({ mode: 'unavailable' })">Inject 503 Unavailable</button>
+          <button onclick="setFault({ mode: 'latency', ms: 250 })">Inject 250ms Latency</button>
+          <button onclick="setFault({ mode: 'error_rate', percent: 50, status_code: 503 })">Inject 50% Error Rate</button>
+        </div>
+        <pre id="fault-out" class="mono">Use the buttons above to test client retry/backoff logic against live 429, 503, or latency faults.</pre>
+      </section>
+
+      <section class="panel">
         <h2><span>Quickstart Snippets</span></h2>
         <div class="tabs">
           <button class="tab-btn active" onclick="showSnippet('python', this)">Python</button>
@@ -510,6 +522,15 @@ curl -s -X POST http://127.0.0.1:8084/api/2.0/vector-search/indexes/main.rag.doc
 
     async function loadAudit() {
       await apiLog("gw-out", "GET", "/api/2.0/vectorhouse/audit");
+    }
+
+    async function setFault(body) {
+      const res = await apiLog("fault-out", "POST", "/api/2.0/vectorhouse/fault", body);
+      const pill = document.getElementById("fault-pill");
+      if (res.ok) {
+        pill.textContent = "mode: " + body.mode;
+        pill.className = body.mode === "none" ? "pill ok" : "pill err";
+      }
     }
 
     async function refreshAll() {

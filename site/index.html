@@ -224,12 +224,13 @@
 
         <div class="install-box">
           <div class="install-tabs">
-            <button class="install-tab active" onclick="setInstall('source', this)">Build from Source</button>
+            <button class="install-tab active" onclick="setInstall('crates', this)">crates.io</button>
+            <button class="install-tab" onclick="setInstall('binstall', this)">cargo-binstall</button>
             <button class="install-tab" onclick="setInstall('docker', this)">Docker Compose</button>
-            <button class="install-tab" onclick="setInstall('cargo', this)">Cargo Install (Git)</button>
+            <button class="install-tab" onclick="setInstall('source', this)">Source</button>
           </div>
           <div class="install-cmd">
-            <span id="install-text">cargo run --bin vectorhoused -- serve</span>
+            <span id="install-text">cargo install vectorhoused</span>
             <button class="copy-btn" onclick="copyInstall()">Copy</button>
           </div>
         </div>
@@ -249,12 +250,12 @@
           <div class="card">
             <span class="tag">Retrieval</span>
             <h3>Pure-Rust HNSW + Hybrid RRF</h3>
-            <p>Deterministic HNSW graph and exact scan (<code>cosine</code>, <code>dot_product</code>, <code>l2</code>) fused with BM25 via Reciprocal Rank Fusion and full SQL-like / JSON metadata filtering.</p>
+            <p>Deterministic HNSW graph and exact scan (<code>cosine</code>, <code>dot_product</code>, <code>l2</code>) fused with BM25, <code>query_vector_sparse</code>, deterministic <code>columns_to_rerank</code>, and SQL-like / JSON filters.</p>
           </div>
           <div class="card">
             <span class="tag orange">Storage</span>
-            <h3>Real delta-rs Delta-Sync</h3>
-            <p><code>POST .../sync</code> opens real Delta tables via <code>delta-rs</code> v1.1, reads committed Parquet snapshots, skips unchanged versions via watermark tracking, and persists atomically.</p>
+            <h3>delta-rs Delta-Sync &amp; CDF</h3>
+            <p><code>POST .../sync</code> supports incremental Change Data Feed (<code>_change_data</code>), append-only reads, watermark <code>NO_OP</code> skips, and atomic fallback refreshes.</p>
           </div>
           <div class="card">
             <span class="tag">AI Gateway</span>
@@ -263,8 +264,8 @@
           </div>
           <div class="card">
             <span class="tag orange">Security</span>
-            <h3>OAuth, UC RBAC &amp; VCR Scrubber</h3>
-            <p>Ephemeral CSPRNG HS256 JWT issuer at <code>/oidc/v1/token</code>, Databricks <code>401</code>/<code>403</code> envelopes, and a token-scrubbing VCR recorder that blocks secret leaks in CI.</p>
+            <h3>TLS/mTLS, RBAC &amp; Chaos</h3>
+            <p>Native TLS/mTLS (<code>--tls</code>), ephemeral CSPRNG HS256 JWTs, Databricks <code>401</code>/<code>403</code> envelopes, live fault injection, and a token-scrubbing VCR leak scanner.</p>
           </div>
         </div>
       </div>
@@ -343,11 +344,12 @@ results = index.similarity_search(
 
   <script>
     const INSTALL_CMDS = {
-      source: "cargo run --bin vectorhoused -- serve",
+      crates: "cargo install vectorhoused",
+      binstall: "cargo binstall vectorhoused",
       docker: "docker compose up --build",
-      cargo: "cargo install --git https://github.com/david-engelmann/vectorhouse-local vectorhoused"
+      source: "cargo run --bin vectorhoused -- serve --tls"
     };
-    let currentInstall = "source";
+    let currentInstall = "crates";
     function setInstall(key, btn) {
       currentInstall = key;
       document.querySelectorAll(".install-tab").forEach(b => b.classList.remove("active"));
