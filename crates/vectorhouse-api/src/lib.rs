@@ -7,6 +7,7 @@ pub mod metrics;
 pub mod rbac;
 pub mod routes;
 pub mod state;
+pub mod testkit;
 
 pub use auth::{AuthService, TokenRequestForm, TokenResponse};
 pub use config::{AuthConfig, AuthMode, PrincipalConfig, VectorhouseConfig};
@@ -19,3 +20,4 @@ pub use state::{
     EmbeddingVectorColumn, EndpointStatus, QueryIndexRequest, VectorIndexStatus,
     VectorSearchEndpoint, VectorSearchIndexInfo,
 };
+pub use testkit::{VectorhouseTestServer, VectorhouseTestServerBuilder};

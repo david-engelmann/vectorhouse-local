@@ -19,10 +19,14 @@ use crate::state::{AppState, CreateIndexRequest, QueryIndexRequest};
 pub fn build_router(state: AppState) -> Router {
     let max_bytes = state.config.max_request_bytes;
     Router::new()
+        // Embedded Web Console UI
+        .route("/", get(console_ui))
         // Observability
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz))
         .route("/metrics", get(metrics))
+        // Local admin audit inspection
+        .route("/api/2.0/vectorhouse/audit", get(gateway_audit))
         // Local OAuth 2.0 token issuer
         .route("/oidc/v1/token", post(issue_token))
         // Vector Search endpoints
@@ -77,6 +81,30 @@ pub fn build_router(state: AppState) -> Router {
         )
         .layer(DefaultBodyLimit::max(max_bytes))
         .with_state(state)
+}
+
+async fn console_ui() -> impl IntoResponse {
+    (
+        StatusCode::OK,
+        [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
+        include_str!("console.html"),
+    )
+}
+
+async fn gateway_audit(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<impl IntoResponse, ApiError> {
+    let principal = auth_check(&state, &headers)?;
+    rbac_check(
+        &state,
+        &principal,
+        "serving_endpoint",
+        "*",
+        Privilege::Manage,
+    )?;
+    let entries = state.gateway.audit_snapshot().await;
+    Ok((StatusCode::OK, Json(json!({ "entries": entries }))))
 }
 
 async fn healthz() -> impl IntoResponse {

@@ -14,7 +14,7 @@ use deltalake::operations::create::CreateBuilder;
 use deltalake::writer::{DeltaWriter, RecordBatchWriter};
 use serde_json::{json, Value};
 use tower::ServiceExt;
-use vectorhouse_api::{build_router, AppState, VectorhouseConfig};
+use vectorhouse_api::{build_router, AppState, VectorhouseConfig, VectorhouseTestServer};
 use vectorhouse_index::resolve_table_url;
 
 struct TestHarness {
@@ -461,7 +461,38 @@ async fn full_offline_rag_lifecycle_and_restart_persistence() {
     assert!(metrics.contains("vectorhouse_queries_total 2"));
     assert!(metrics.contains("vectorhouse_syncs_total 2"));
 
-    // 9. Restart persistence: shutdown & reopen from same data_dir.
+    // 9. Embedded Web Console UI and admin audit endpoint.
+    let (status, console_html) = app.call(Method::GET, "/", None, None, vec![]).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(console_html.contains("vectorhouse-local"));
+    assert!(console_html.contains("Not affiliated with or endorsed by Databricks."));
+
+    let (status, audit_denied) = app
+        .json_call(
+            Method::GET,
+            "/api/2.0/vectorhouse/audit",
+            Some(&reader_tok),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(audit_denied["error_code"], "PERMISSION_DENIED");
+
+    let (status, audit_ok) = app
+        .json_call(
+            Method::GET,
+            "/api/2.0/vectorhouse/audit",
+            Some(&admin_tok),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(!audit_ok["entries"]
+        .as_array()
+        .expect("audit entries")
+        .is_empty());
+
+    // 10. Restart persistence: shutdown & reopen from same data_dir.
     app.state.shutdown().await.expect("shutdown");
     drop(app);
 
@@ -493,4 +524,21 @@ async fn full_offline_rag_lifecycle_and_restart_persistence() {
     assert_eq!(post_restart_q["result"]["data_array"][0][0], "d3");
 
     app2.state.shutdown().await.expect("shutdown2");
+}
+
+#[tokio::test]
+async fn testkit_in_process_server_mints_valid_tokens() {
+    let srv = VectorhouseTestServer::builder()
+        .build_in_process()
+        .expect("build in-process server");
+    let token = srv.mint_token("local-admin").expect("mint admin token");
+    let req = Request::builder()
+        .method(Method::GET)
+        .uri("/api/2.0/vector-search/endpoints")
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .body(Body::empty())
+        .expect("request");
+    let resp = srv.router().oneshot(req).await.expect("router response");
+    assert_eq!(resp.status(), StatusCode::OK);
+    srv.shutdown().await.expect("shutdown testkit");
 }

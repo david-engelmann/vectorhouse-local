@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>vectorhouse-local Console — vectorhoused 0.1.0</title>
+  <style>
+    :root {
+      --bg: #09090b;
+      --panel: #121318;
+      --panel-alt: #181920;
+      --border: rgba(255, 255, 255, 0.09);
+      --code: #0b0c10;
+      --text: #fafafa;
+      --muted: #a1a1aa;
+      --accent: #f97316;
+      --accent-soft: rgba(249, 115, 22, 0.14);
+      --teal: #10b981;
+      --teal-soft: rgba(16, 185, 129, 0.12);
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --err: #f87171;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Inter, sans-serif;
+      line-height: 1.45;
+      min-height: 100vh;
+    }
+    code, pre, .mono { font-family: "SF Mono", ui-monospace, Menlo, monospace; }
+    header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 13px 22px; background: var(--panel); border-bottom: 1px solid var(--border);
+      position: sticky; top: 0; z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1rem; letter-spacing: -0.02em; }
+    .badge {
+      background: var(--accent); color: #fff; font-family: "SF Mono", Menlo, monospace;
+      font-size: 0.72rem; padding: 3px 8px; border-radius: 6px; letter-spacing: 0.04em;
+    }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 700;
+      border: 1px solid var(--border); background: var(--panel-alt); color: var(--muted);
+    }
+    .pill.ok { color: var(--ok); border-color: rgba(52, 211, 153, 0.35); background: var(--teal-soft); }
+    .pill.err { color: var(--err); border-color: rgba(248, 113, 113, 0.35); }
+    .head-right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .head-link {
+      color: var(--muted); text-decoration: none; font-size: 0.8rem; font-weight: 600;
+      border: 1px solid var(--border); padding: 5px 10px; border-radius: 7px;
+    }
+    .head-link:hover { color: var(--text); border-color: var(--muted); }
+    .subbar {
+      background: linear-gradient(90deg, rgba(249, 115, 22, 0.10), rgba(16, 185, 129, 0.10));
+      border-bottom: 1px solid var(--border);
+      padding: 8px 22px; font-size: 0.78rem; color: var(--muted);
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    main { max-width: 1400px; margin: 0 auto; padding: 18px 22px 40px; display: grid; gap: 16px; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+    .kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+    .kpi-l { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .kpi-v { font-size: 1.58rem; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .kpi-v.teal { color: var(--teal); }
+    .kpi-v.accent { color: var(--accent); }
+    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px; display: grid; gap: 12px; }
+    .panel h2 { font-size: 0.94rem; font-weight: 750; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 16px; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button {
+      cursor: pointer; border: 1px solid var(--border); border-radius: 7px;
+      padding: 7px 12px; font-size: 0.8rem; font-weight: 650;
+      background: var(--panel-alt); color: var(--text); transition: 0.14s ease;
+    }
+    button:hover { border-color: var(--muted); }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.teal { background: var(--teal-soft); border-color: rgba(16, 185, 129, 0.45); color: #6ee7b7; }
+    button.danger { background: rgba(248, 113, 113, 0.12); border-color: rgba(248, 113, 113, 0.4); color: #fecaca; }
+    button.active { border-color: var(--accent); background: var(--accent-soft); }
+    input, select, textarea {
+      background: var(--code); color: var(--text); border: 1px solid var(--border);
+      border-radius: 7px; padding: 7px 10px; font-size: 0.82rem; font-family: inherit;
+    }
+    input.mono, textarea.mono { font-family: "SF Mono", ui-monospace, Menlo, monospace; }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
+    .field { display: grid; gap: 4px; flex: 1; min-width: 140px; }
+    .field label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+    pre {
+      background: var(--code); border: 1px solid var(--border); border-radius: 8px;
+      padding: 12px; font-size: 0.76rem; overflow: auto; max-height: 280px; color: #e4e4e7;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.79rem; }
+    th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; }
+    .status-line { font-size: 0.78rem; color: var(--muted); }
+    .status-line.ok { color: var(--ok); }
+    .status-line.err { color: var(--err); }
+    .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+    .tab-btn.active { background: var(--accent-soft); border-color: var(--accent); color: #ffedd5; }
+    .hint { font-size: 0.76rem; color: var(--muted); }
+    footer {
+      max-width: 1400px; margin: 0 auto; padding: 0 22px 28px;
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px;
+      font-size: 0.78rem; color: var(--muted);
+    }
+    footer a { color: #6ee7b7; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="badge">vectorhoused</span>
+      <span>vectorhouse-local Console</span>
+      <span class="pill">v0.1.0</span>
+    </div>
+    <div class="head-right">
+      <span id="health-pill" class="pill">checking /healthz...</span>
+      <a class="head-link" href="/metrics" target="_blank" rel="noopener">/metrics</a>
+      <a class="head-link" href="/serving-endpoints" target="_blank" rel="noopener">/serving-endpoints</a>
+      <a class="head-link" href="https://github.com/david-engelmann/vectorhouse-local" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </header>
+
+  <div class="subbar">
+    <span>Local Databricks Vector Search &amp; Mosaic AI Gateway — 100% offline, real ACID Delta-Sync via <code>delta-rs</code>.</span>
+    <span><strong>Not affiliated with or endorsed by Databricks.</strong></span>
+  </div>
+
+  <main>
+    <section class="kpis">
+      <div class="kpi"><div class="kpi-l">VS Endpoints</div><div id="kpi-endpoints" class="kpi-v">0</div></div>
+      <div class="kpi"><div class="kpi-l">VS Indexes</div><div id="kpi-indexes" class="kpi-v teal">0</div></div>
+      <div class="kpi"><div class="kpi-l">Indexed Rows</div><div id="kpi-rows" class="kpi-v accent">0</div></div>
+      <div class="kpi"><div class="kpi-l">Queries</div><div id="kpi-queries" class="kpi-v">0</div></div>
+      <div class="kpi"><div class="kpi-l">Delta Syncs</div><div id="kpi-syncs" class="kpi-v">0</div></div>
+      <div class="kpi"><div class="kpi-l">GW Invocations</div><div id="kpi-gw" class="kpi-v">0</div></div>
+    </section>
+
+    <section class="panel">
+      <h2>
+        <span>Local OAuth 2.0 Principal &amp; RBAC Tester</span>
+        <span id="auth-pill" class="pill">Anonymous (no token)</span>
+      </h2>
+      <div class="row">
+        <button class="primary" onclick="mintToken('local-admin', 'local-dev-admin')">Mint Admin JWT (local-admin)</button>
+        <button class="teal" onclick="mintToken('local-reader', 'local-dev-reader')">Mint Reader JWT (local-reader)</button>
+        <button class="danger" onclick="clearToken()">Clear Token (Test 401)</button>
+        <button onclick="refreshAll()">Refresh State</button>
+        <span id="auth-status" class="status-line mono"></span>
+      </div>
+      <p class="hint">Mint a local HS256 JWT via <code>POST /oidc/v1/token</code>. Try creating an endpoint or viewing the audit log as <code>local-reader</code> to observe Databricks-compatible <code>403 PERMISSION_DENIED</code> envelopes, or clear the token for <code>401 UNAUTHENTICATED</code>.</p>
+    </section>
+
+    <div class="grid-2">
+      <section class="panel">
+        <h2><span>Vector Search Endpoints &amp; Indexes</span></h2>
+        <div class="row">
+          <div class="field"><label>Endpoint Name</label><input id="ep-name" value="rag-ep" /></div>
+          <div class="field"><label>Type</label>
+            <select id="ep-type"><option value="STANDARD">STANDARD</option><option value="STORAGE_OPTIMIZED">STORAGE_OPTIMIZED</option></select>
+          </div>
+          <button class="primary" style="margin-top:16px" onclick="createEndpoint()">Create Endpoint</button>
+        </div>
+        <div class="row">
+          <div class="field"><label>Index Name</label><input id="idx-name" value="main.rag.docs" /></div>
+          <div class="field"><label>Endpoint</label><input id="idx-ep" value="rag-ep" /></div>
+          <button class="teal" style="margin-top:16px" onclick="createDirectIndex()">Create DIRECT_ACCESS</button>
+        </div>
+        <div class="row">
+          <button onclick="upsertSampleRow()">Upsert 3 Sample Docs</button>
+          <button onclick="syncSelectedIndex()">Trigger Delta-Sync</button>
+          <button class="danger" onclick="deleteSelectedIndex()">Delete Index</button>
+        </div>
+        <div id="catalog-table-wrap"></div>
+        <pre id="catalog-log" class="mono">Use the buttons above to inspect live API responses.</pre>
+      </section>
+
+      <section class="panel">
+        <h2><span>Live Query Playground</span></h2>
+        <div class="row">
+          <div class="field"><label>Index</label><input id="q-index" value="main.rag.docs" /></div>
+          <div class="field" style="max-width:120px"><label>Mode</label>
+            <select id="q-type"><option value="HYBRID">HYBRID</option><option value="ANN">ANN</option></select>
+          </div>
+          <div class="field" style="max-width:90px"><label>Top K</label><input id="q-num" type="number" min="1" max="50" value="5" /></div>
+        </div>
+        <div class="row">
+          <div class="field"><label>Query Text</label><input id="q-text" value="delta lake acid hybrid search" /></div>
+        </div>
+        <div class="row">
+          <div class="field"><label>filter_string (SQL-like)</label><input id="q-filter-sql" class="mono" placeholder="category = 'storage' OR year >= 2024" /></div>
+          <div class="field"><label>filters_json</label><input id="q-filter-json" class="mono" placeholder='{"year >=": 2024}' /></div>
+        </div>
+        <div class="row">
+          <button class="primary" onclick="runQuery()">Run Query (debug_level=1)</button>
+          <span id="q-timing" class="status-line mono"></span>
+        </div>
+        <div id="q-results"></div>
+        <pre id="q-raw" class="mono">Query JSON response will appear here.</pre>
+      </section>
+    </div>
+
+    <div class="grid-2">
+      <section class="panel">
+        <h2><span>Mosaic AI Gateway Playground</span></h2>
+        <div class="row">
+          <div class="field"><label>Endpoint</label>
+            <select id="gw-endpoint">
+              <option value="vectorhouse-embed-128">vectorhouse-embed-128 (embeddings)</option>
+              <option value="vectorhouse-chat-mock">vectorhouse-chat-mock (chat)</option>
+              <option value="databricks-bge-large-en">databricks-bge-large-en (embeddings)</option>
+              <option value="databricks-meta-llama-3-3-70b-instruct">databricks-meta-llama-3-3-70b-instruct (chat)</option>
+            </select>
+          </div>
+        </div>
+        <div class="field"><label>Prompt / Input Text</label><input id="gw-input" value="Explain HNSW + BM25 Reciprocal Rank Fusion" /></div>
+        <div class="row">
+          <button class="primary" onclick="invokeGateway()">Invoke Serving Endpoint</button>
+          <button class="teal" onclick="loadAudit()">Load Scrubbed Audit Log</button>
+        </div>
+        <pre id="gw-out" class="mono">Invoke an embedding or chat endpoint, or load GET /api/2.0/vectorhouse/audit (admin only).</pre>
+      </section>
+
+      <section class="panel">
+        <h2><span>Quickstart Snippets</span></h2>
+        <div class="tabs">
+          <button class="tab-btn active" onclick="showSnippet('python', this)">Python</button>
+          <button class="tab-btn" onclick="showSnippet('rust', this)">Rust TestServer</button>
+          <button class="tab-btn" onclick="showSnippet('curl', this)">curl</button>
+          <button style="margin-left:auto" onclick="copySnippet()">Copy</button>
+        </div>
+        <pre id="snippet-box" class="mono"></pre>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <span>Part of <a href="https://localhouse.dev" target="_blank" rel="noopener">localhouse.dev</a> &middot; MIT License</span>
+    <span>Not affiliated with or endorsed by Databricks.</span>
+  </footer>
+
+  <script>
+    let token = "";
+    let currentPrincipal = "anonymous";
+    let activeSnippet = "python";
+
+    const SNIPPETS = {
+      python: `# Zero-dependency stdlib quickstart: examples/python_sdk_quickstart.py
+# Or point databricks-vectorsearch at http://127.0.0.1:8084:
+from databricks.vector_search.client import VectorSearchClient
+
+client = VectorSearchClient(
+    workspace_url="http://127.0.0.1:8084",
+    personal_access_token=local_oauth_token,
+    disable_notice=True,
+)
+index = client.get_index(endpoint_name="rag-ep", index_name="main.rag.docs")
+res = index.similarity_search(
+    query_text="delta lake acid sync",
+    columns=["id", "text", "category"],
+    num_results=5,
+    query_type="HYBRID",
+)`,
+      rust: `use vectorhouse_api::VectorhouseTestServer;
+
+#[tokio::test]
+async fn offline_rag_test() {
+    let srv = VectorhouseTestServer::builder()
+        .start()
+        .await
+        .expect("start server");
+    let token = srv.mint_token("local-admin").expect("mint token");
+    let url = srv.http_url().expect("http url");
+    // Point reqwest or your RAG client at \`url\` with Bearer \`token\`
+    srv.shutdown().await.expect("shutdown");
+}`,
+      curl: `TOKEN=$(curl -s -X POST http://127.0.0.1:8084/oidc/v1/token \\
+  -d grant_type=client_credentials \\
+  -d client_id=local-admin \\
+  -d client_secret=local-dev-admin | jq -r .access_token)
+
+curl -s -X POST http://127.0.0.1:8084/api/2.0/vector-search/indexes/main.rag.docs/query \\
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \\
+  -d '{"columns":["id","text"],"query_text":"delta lake","query_type":"HYBRID","num_results":5}'`
+    };
+
+    function headers(json = false) {
+      const h = {};
+      if (token) h["Authorization"] = "Bearer " + token;
+      if (json) h["Content-Type"] = "application/json";
+      return h;
+    }
+
+    function showSnippet(kind, btn) {
+      activeSnippet = kind;
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      if (btn) btn.classList.add("active");
+      document.getElementById("snippet-box").textContent = SNIPPETS[kind];
+    }
+
+    function copySnippet() {
+      navigator.clipboard.writeText(SNIPPETS[activeSnippet]).catch(() => {});
+    }
+
+    async function checkHealth() {
+      const pill = document.getElementById("health-pill");
+      try {
+        const r = await fetch("/healthz");
+        if (r.ok) {
+          pill.textContent = "healthz: ONLINE";
+          pill.className = "pill ok";
+        } else {
+          pill.textContent = "healthz: HTTP " + r.status;
+          pill.className = "pill err";
+        }
+      } catch (e) {
+        pill.textContent = "healthz: unreachable";
+        pill.className = "pill err";
+      }
+    }
+
+    async function refreshMetrics() {
+      try {
+        const text = await (await fetch("/metrics")).text();
+        const get = name => {
+          const m = text.match(new RegExp("^" + name + "\\s+([0-9]+)", "m"));
+          return m ? m[1] : "0";
+        };
+        document.getElementById("kpi-endpoints").textContent = get("vectorhouse_endpoints_count");
+        document.getElementById("kpi-indexes").textContent = get("vectorhouse_indexes_count");
+        document.getElementById("kpi-rows").textContent = get("vectorhouse_indexed_rows_total");
+        document.getElementById("kpi-queries").textContent = get("vectorhouse_queries_total");
+        document.getElementById("kpi-syncs").textContent = get("vectorhouse_syncs_total");
+        document.getElementById("kpi-gw").textContent = get("vectorhouse_gateway_invocations_total");
+      } catch (_) {}
+    }
+
+    async function mintToken(id, secret) {
+      const body = new URLSearchParams({ grant_type: "client_credentials", client_id: id, client_secret: secret });
+      const r = await fetch("/oidc/v1/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body
+      });
+      const data = await r.json();
+      if (r.ok && data.access_token) {
+        token = data.access_token;
+        currentPrincipal = id;
+        const p = document.getElementById("auth-pill");
+        p.textContent = "Authenticated: " + id;
+        p.className = "pill ok";
+        document.getElementById("auth-status").textContent = "HTTP 200 (expires_in=" + data.expires_in + "s)";
+        document.getElementById("auth-status").className = "status-line ok mono";
+        refreshAll();
+      } else {
+        document.getElementById("auth-status").textContent = "HTTP " + r.status + ": " + (data.error_code || "ERROR");
+        document.getElementById("auth-status").className = "status-line err mono";
+      }
+    }
+
+    function clearToken() {
+      token = "";
+      currentPrincipal = "anonymous";
+      const p = document.getElementById("auth-pill");
+      p.textContent = "Anonymous (no token)";
+      p.className = "pill";
+      document.getElementById("auth-status").textContent = "Token cleared";
+      document.getElementById("auth-status").className = "status-line mono";
+    }
+
+    async function refreshCatalog() {
+      const wrap = document.getElementById("catalog-table-wrap");
+      const r = await fetch("/api/2.0/vector-search/indexes", { headers: headers() });
+      if (!r.ok) {
+        const err = await r.json().catch(() => ({}));
+        wrap.innerHTML = "<p class='hint'>Indexes unavailable (HTTP " + r.status + " " + (err.error_code || "") + ").</p>";
+        return;
+      }
+      const data = await r.json();
+      const idxs = data.vector_indexes || [];
+      if (idxs.length === 0) {
+        wrap.innerHTML = "<p class='hint'>No indexes created yet.</p>";
+        return;
+      }
+      let html = "<table><thead><tr><th>Index</th><th>Type</th><th>Endpoint</th><th>Rows</th><th>Watermark</th></tr></thead><tbody>";
+      for (const idx of idxs) {
+        const wm = idx.last_sync_watermark ? ("v" + idx.last_sync_watermark.version) : "—";
+        html += "<tr><td class='mono'>" + escapeHtml(idx.name) + "</td><td>" + escapeHtml(idx.index_type) + "</td><td>" + escapeHtml(idx.endpoint_name) + "</td><td>" + (idx.status?.indexed_row_count ?? 0) + "</td><td class='mono'>" + wm + "</td></tr>";
+      }
+      html += "</tbody></table>";
+      wrap.innerHTML = html;
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+    }
+
+    async function apiLog(targetId, method, path, body) {
+      const r = await fetch(path, {
+        method,
+        headers: headers(body !== undefined),
+        body: body !== undefined ? JSON.stringify(body) : undefined
+      });
+      const text = await r.text();
+      let pretty = text;
+      try { pretty = JSON.stringify(JSON.parse(text), null, 2); } catch (_) {}
+      document.getElementById(targetId).textContent = "HTTP " + r.status + " " + method + " " + path + "\n" + pretty;
+      await refreshMetrics();
+      return { ok: r.ok, status: r.status, text };
+    }
+
+    async function createEndpoint() {
+      const name = document.getElementById("ep-name").value.trim();
+      const endpoint_type = document.getElementById("ep-type").value;
+      await apiLog("catalog-log", "POST", "/api/2.0/vector-search/endpoints", { name, endpoint_type });
+      refreshCatalog();
+    }
+
+    async function createDirectIndex() {
+      const name = document.getElementById("idx-name").value.trim();
+      const endpoint_name = document.getElementById("idx-ep").value.trim();
+      await apiLog("catalog-log", "POST", "/api/2.0/vector-search/indexes", {
+        name,
+        endpoint_name,
+        primary_key: "id",
+        index_type: "DIRECT_ACCESS",
+        direct_access_index_spec: {
+          embedding_source_columns: [{ name: "text", embedding_model_endpoint_name: "vectorhouse-embed-128" }]
+        }
+      });
+      document.getElementById("q-index").value = name;
+      refreshCatalog();
+    }
+
+    async function upsertSampleRow() {
+      const name = document.getElementById("idx-name").value.trim();
+      const rows = [
+        { id: "doc-1", text: "delta lake acid transactions and parquet checkpoints", category: "storage", year: 2025 },
+        { id: "doc-2", text: "rust hnsw vector search with hybrid bm25 rrf ranking", category: "search", year: 2026 },
+        { id: "doc-3", text: "oauth rbac token verification and secret scrubbing vcr", category: "security", year: 2025 }
+      ];
+      await apiLog("catalog-log", "POST", "/api/2.0/vector-search/indexes/" + encodeURIComponent(name) + "/upsert-data", {
+        inputs_json: JSON.stringify(rows)
+      });
+      refreshCatalog();
+    }
+
+    async function syncSelectedIndex() {
+      const name = document.getElementById("idx-name").value.trim();
+      await apiLog("catalog-log", "POST", "/api/2.0/vector-search/indexes/" + encodeURIComponent(name) + "/sync");
+      refreshCatalog();
+    }
+
+    async function deleteSelectedIndex() {
+      const name = document.getElementById("idx-name").value.trim();
+      await apiLog("catalog-log", "DELETE", "/api/2.0/vector-search/indexes/" + encodeURIComponent(name));
+      refreshCatalog();
+    }
+
+    async function runQuery() {
+      const idx = document.getElementById("q-index").value.trim();
+      const body = {
+        columns: ["id", "text", "category", "year"],
+        query_text: document.getElementById("q-text").value,
+        query_type: document.getElementById("q-type").value,
+        num_results: Number(document.getElementById("q-num").value) || 5,
+        debug_level: 1
+      };
+      const fsql = document.getElementById("q-filter-sql").value.trim();
+      const fjson = document.getElementById("q-filter-json").value.trim();
+      if (fsql) body.filter_string = fsql;
+      if (fjson) body.filters_json = fjson;
+      const res = await apiLog("q-raw", "POST", "/api/2.0/vector-search/indexes/" + encodeURIComponent(idx) + "/query", body);
+      const out = document.getElementById("q-results");
+      const timing = document.getElementById("q-timing");
+      try {
+        const parsed = JSON.parse(res.text);
+        if (!res.ok) {
+          out.innerHTML = "";
+          timing.textContent = "HTTP " + res.status + " " + (parsed.error_code || "");
+          timing.className = "status-line err mono";
+          return;
+        }
+        const cols = (parsed.manifest?.columns || []).map(c => c.name);
+        const rows = parsed.result?.data_array || [];
+        let html = "<table><thead><tr>" + cols.map(c => "<th>" + escapeHtml(c) + "</th>").join("") + "</tr></thead><tbody>";
+        for (const r of rows) {
+          html += "<tr>" + r.map(v => "<td>" + escapeHtml(typeof v === "number" ? Number(v).toFixed(4) : (v ?? "")) + "</td>").join("") + "</tr>";
+        }
+        html += "</tbody></table>";
+        out.innerHTML = html;
+        const dbg = parsed.debug_info || {};
+        timing.textContent = "total=" + (dbg.response_time || 0).toFixed(2) + "ms ann=" + (dbg.ann_time || 0).toFixed(2) + "ms hybrid=" + (dbg.hybrid_time || 0).toFixed(2) + "ms";
+        timing.className = "status-line ok mono";
+      } catch (_) {}
+    }
+
+    async function invokeGateway() {
+      const ep = document.getElementById("gw-endpoint").value;
+      const text = document.getElementById("gw-input").value;
+      const isChat = ep.includes("chat") || ep.includes("llama");
+      const payload = isChat
+        ? { messages: [{ role: "user", content: text }] }
+        : { input: text };
+      await apiLog("gw-out", "POST", "/serving-endpoints/" + encodeURIComponent(ep) + "/invocations", payload);
+    }
+
+    async function loadAudit() {
+      await apiLog("gw-out", "GET", "/api/2.0/vectorhouse/audit");
+    }
+
+    async function refreshAll() {
+      await checkHealth();
+      await refreshMetrics();
+      if (token) await refreshCatalog();
+    }
+
+    showSnippet("python");
+    refreshAll();
+  </script>
+</body>
+</html>

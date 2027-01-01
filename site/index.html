@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>vectorhouse-local (vectorhoused) — Local Databricks Vector Search &amp; Mosaic AI Gateway</title>
+  <meta name="description" content="MinIO for Databricks Vector Search &amp; Mosaic AI Gateway — Delta-Sync vector indexes, pure-Rust HNSW + hybrid BM25/RRF search, and deterministic offline embeddings for local dev and CI." />
+  <meta property="og:title" content="vectorhouse-local (vectorhoused)" />
+  <meta property="og:description" content="Wire-compatible local Databricks Vector Search &amp; Mosaic AI Gateway daemon powered by pure-Rust HNSW, BM25+RRF, and delta-rs." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://david-engelmann.github.io/vectorhouse-local/" />
+  <meta property="og:image" content="https://david-engelmann.github.io/vectorhouse-local/assets/og-card.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="vectorhouse-local (vectorhoused)" />
+  <meta name="twitter:description" content="Wire-compatible local Databricks Vector Search &amp; Mosaic AI Gateway daemon for offline RAG dev and CI." />
+  <meta name="twitter:image" content="https://david-engelmann.github.io/vectorhouse-local/assets/og-card.png" />
+  <style>
+    :root {
+      --bg: #09090b;
+      --bg-alt: #0f1014;
+      --card: #121318;
+      --card-hover: #181920;
+      --border: rgba(255, 255, 255, 0.09);
+      --text: #fafafa;
+      --muted: #a1a1aa;
+      --dim: #71717a;
+      --accent: #f97316;
+      --accent-soft: rgba(249, 115, 22, 0.14);
+      --teal: #10b981;
+      --teal-soft: rgba(16, 185, 129, 0.12);
+      --ok: #34d399;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Inter, sans-serif;
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+    a { color: inherit; text-decoration: none; }
+    code, pre { font-family: "SF Mono", ui-monospace, Menlo, monospace; }
+
+    nav {
+      position: sticky; top: 0; z-index: 40;
+      backdrop-filter: blur(14px);
+      background: rgba(9, 9, 11, 0.84);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+    }
+    .nav-inner {
+      max-width: 1180px; margin: 0 auto; padding: 14px 24px;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1rem; letter-spacing: -0.02em; }
+    .brand-pill {
+      background: var(--accent); color: #fff; font-family: "SF Mono", Menlo, monospace;
+      font-size: 0.72rem; padding: 3px 8px; border-radius: 6px; letter-spacing: 0.04em;
+    }
+    .nav-links { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; font-size: 0.88rem; color: var(--muted); }
+    .nav-links a:hover { color: var(--text); }
+    .nav-cta {
+      background: var(--accent-soft); border: 1px solid rgba(249, 115, 22, 0.45);
+      color: #ffedd5 !important; padding: 6px 13px; border-radius: 8px; font-weight: 600;
+    }
+    .nav-cta:hover { background: var(--accent); color: #fff !important; }
+
+    .container { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+
+    .hero {
+      position: relative;
+      padding: 64px 0 44px;
+      background:
+        radial-gradient(ellipse 760px 380px at 50% 0%, rgba(249, 115, 22, 0.16), transparent 68%),
+        radial-gradient(ellipse 680px 360px at 82% 26%, rgba(16, 185, 129, 0.13), transparent 68%);
+      text-align: center;
+    }
+    .eyebrow {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 14px; border-radius: 999px; font-size: 0.78rem; font-weight: 600;
+      border: 1px solid rgba(16, 185, 129, 0.35); background: var(--teal-soft); color: #6ee7b7;
+      margin-bottom: 20px;
+    }
+    .hero h1 {
+      font-size: clamp(2.3rem, 5vw, 4rem);
+      font-weight: 850; letter-spacing: -0.04em; line-height: 1.06;
+      max-width: 900px; margin: 0 auto 18px;
+      background: linear-gradient(180deg, #ffffff 0%, #cbd5e1 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .hero p.lead {
+      font-size: clamp(1.02rem, 1.9vw, 1.2rem); color: var(--muted);
+      max-width: 740px; margin: 0 auto 28px;
+    }
+    .hero-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-bottom: 26px; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 12px 22px; border-radius: 10px; font-weight: 700; font-size: 0.94rem;
+      border: 1px solid var(--border); background: var(--card); color: var(--text);
+      cursor: pointer; transition: 0.16s ease;
+    }
+    .btn:hover { transform: translateY(-1px); border-color: var(--muted); }
+    .btn-primary {
+      background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
+      border-color: #fb923c; color: #fff;
+      box-shadow: 0 12px 30px rgba(249, 115, 22, 0.25);
+    }
+    .install-box {
+      max-width: 700px; margin: 0 auto 14px;
+      background: #0b0c10; border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
+      text-align: left;
+    }
+    .install-tabs {
+      display: flex; border-bottom: 1px solid var(--border); background: var(--panel, #121318);
+    }
+    .install-tab {
+      background: none; border: none; color: var(--muted); padding: 10px 16px;
+      font-size: 0.8rem; font-weight: 650; cursor: pointer;
+    }
+    .install-tab.active { color: #fff; background: var(--accent-soft); border-bottom: 2px solid var(--accent); }
+    .install-cmd {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 14px 16px; font-family: "SF Mono", Menlo, monospace; font-size: 0.84rem; color: #e4e4e7;
+      overflow-x: auto;
+    }
+    .copy-btn {
+      background: var(--card); color: var(--muted); border: 1px solid var(--border);
+      border-radius: 7px; padding: 5px 10px; font-size: 0.74rem; font-weight: 600; cursor: pointer; flex-shrink: 0;
+    }
+    .copy-btn:hover { color: #fff; border-color: var(--muted); }
+    .disclaimer { font-size: 0.78rem; color: var(--dim); margin-top: 8px; }
+    .hero-media {
+      margin: 34px auto 0; max-width: 1080px; border-radius: 14px; overflow: hidden;
+      border: 1px solid var(--border); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+    .hero-media img { display: block; width: 100%; height: auto; }
+
+    section.band { padding: 62px 0; border-top: 1px solid var(--border); }
+    section.band h2 {
+      font-size: clamp(1.5rem, 3vw, 2.2rem); letter-spacing: -0.03em; margin-bottom: 10px;
+    }
+    section.band .subtitle { color: var(--muted); max-width: 680px; margin-bottom: 28px; }
+
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px;
+    }
+    .card h3 { font-size: 1rem; margin-bottom: 8px; color: #fff; }
+    .card p { font-size: 0.9rem; color: var(--muted); }
+    .card .tag {
+      display: inline-block; font-size: 0.68rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.06em; padding: 3px 8px; border-radius: 999px; margin-bottom: 10px;
+      background: var(--teal-soft); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+    .card .tag.orange { background: var(--accent-soft); color: #fdba74; border-color: rgba(249, 115, 22, 0.3); }
+
+    pre.code {
+      background: #0b0c10; border: 1px solid var(--border); border-radius: 12px;
+      padding: 18px; font-size: 0.84rem; overflow-x: auto; color: #e4e4e7; line-height: 1.55;
+    }
+    .diff-del { color: #fca5a5; }
+    .diff-add { color: #6ee7b7; }
+
+    .media-frame {
+      border-radius: 14px; overflow: hidden; border: 1px solid var(--border);
+      background: var(--card); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    .media-frame img { display: block; width: 100%; height: auto; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+    th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+    th { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: #0f1014; }
+    .status-ok { color: var(--ok); font-weight: 700; }
+
+    .cta-box {
+      background: radial-gradient(ellipse 600px 260px at 50% 0%, rgba(249, 115, 22, 0.16), transparent 72%), var(--card);
+      border: 1px solid var(--border); border-radius: 16px; padding: 38px 24px; text-align: center;
+    }
+    .cta-box h2 { margin-bottom: 10px; }
+    .cta-box p { color: var(--muted); max-width: 580px; margin: 0 auto 22px; }
+
+    footer {
+      border-top: 1px solid var(--border); padding: 28px 0 40px; font-size: 0.84rem; color: var(--muted);
+    }
+    .footer-inner {
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; align-items: center;
+    }
+    footer a { color: #6ee7b7; }
+    footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <nav>
+    <div class="nav-inner">
+      <a class="brand" href="#top">
+        <span class="brand-pill">vectorhoused</span>
+        <span>vectorhouse-local</span>
+      </a>
+      <div class="nav-links">
+        <a href="#why">Features</a>
+        <a href="#drop-in">Drop-In SDK</a>
+        <a href="#architecture">Architecture</a>
+        <a href="#parity">API Parity</a>
+        <a href="https://localhouse.dev" target="_blank" rel="noopener">localhouse.dev</a>
+        <a href="https://github.com/david-engelmann/vectorhouse-local" target="_blank" rel="noopener">GitHub</a>
+        <a class="nav-cta" href="demo.html">Interactive Demo</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="top">
+    <header class="hero">
+      <div class="container">
+        <div class="eyebrow">v0.1.0 &middot; Pure Rust HNSW &middot; delta-rs &middot; MIT License</div>
+        <h1>MinIO for Databricks Vector Search &amp; Mosaic AI Gateway</h1>
+        <p class="lead">
+          Run Delta-Sync vector indexes, hybrid BM25 + RRF search, deterministic offline embeddings, and OAuth/UC RBAC enforcement on <code>127.0.0.1:8084</code> with zero cloud credentials or endpoint spend.
+        </p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="demo.html">&#9654; Try Interactive Browser Demo</a>
+          <a class="btn" href="https://github.com/david-engelmann/vectorhouse-local" target="_blank" rel="noopener">View on GitHub</a>
+          <a class="btn" href="https://github.com/david-engelmann/vectorhouse-local/blob/main/COMPATIBILITY.md" target="_blank" rel="noopener">Compatibility Matrix</a>
+        </div>
+
+        <div class="install-box">
+          <div class="install-tabs">
+            <button class="install-tab active" onclick="setInstall('source', this)">Build from Source</button>
+            <button class="install-tab" onclick="setInstall('docker', this)">Docker Compose</button>
+            <button class="install-tab" onclick="setInstall('cargo', this)">Cargo Install (Git)</button>
+          </div>
+          <div class="install-cmd">
+            <span id="install-text">cargo run --bin vectorhoused -- serve</span>
+            <button class="copy-btn" onclick="copyInstall()">Copy</button>
+          </div>
+        </div>
+        <p class="disclaimer">Not affiliated with or endorsed by Databricks.</p>
+
+        <div class="hero-media">
+          <img src="assets/hero-banner.png" alt="vectorhouse-local (vectorhoused) hero banner — MinIO for Databricks Vector Search &amp; Mosaic AI Gateway" />
+        </div>
+      </div>
+    </header>
+
+    <section id="why" class="band">
+      <div class="container">
+        <h2>Everything you need for offline RAG development &amp; CI</h2>
+        <p class="subtitle">Built as production-grade, MinIO-style local infrastructure: bounded memory channels, atomic disk persistence, Prometheus metrics, and graceful shutdown.</p>
+        <div class="grid-4">
+          <div class="card">
+            <span class="tag">Retrieval</span>
+            <h3>Pure-Rust HNSW + Hybrid RRF</h3>
+            <p>Deterministic HNSW graph and exact scan (<code>cosine</code>, <code>dot_product</code>, <code>l2</code>) fused with BM25 via Reciprocal Rank Fusion and full SQL-like / JSON metadata filtering.</p>
+          </div>
+          <div class="card">
+            <span class="tag orange">Storage</span>
+            <h3>Real delta-rs Delta-Sync</h3>
+            <p><code>POST .../sync</code> opens real Delta tables via <code>delta-rs</code> v1.1, reads committed Parquet snapshots, skips unchanged versions via watermark tracking, and persists atomically.</p>
+          </div>
+          <div class="card">
+            <span class="tag">AI Gateway</span>
+            <h3>Offline Embeddings &amp; Ollama</h3>
+            <p>Deterministic unit-norm SHA-256 projection embeddings and mock chat completions out of the box, with opt-in Ollama HTTP pass-through, rate limiting, and scrubbed audit logs.</p>
+          </div>
+          <div class="card">
+            <span class="tag orange">Security</span>
+            <h3>OAuth, UC RBAC &amp; VCR Scrubber</h3>
+            <p>Ephemeral CSPRNG HS256 JWT issuer at <code>/oidc/v1/token</code>, Databricks <code>401</code>/<code>403</code> envelopes, and a token-scrubbing VCR recorder that blocks secret leaks in CI.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="drop-in" class="band">
+      <div class="container">
+        <h2>Drop-in target for your RAG client</h2>
+        <p class="subtitle">Point your Vector Search endpoint URL at <code>http://127.0.0.1:8084</code> and keep your indexing, filtering, and query logic intact.</p>
+        <pre class="code"><span class="diff-del">- client = VectorSearchClient(workspace_url="https://&lt;your-workspace&gt;", personal_access_token=...)</span>
+<span class="diff-add">+ client = VectorSearchClient(workspace_url="http://127.0.0.1:8084", personal_access_token=local_oauth_jwt)</span>
+
+index = client.get_index(endpoint_name="rag-ep", index_name="main.rag.docs")
+results = index.similarity_search(
+    query_text="delta lake acid sync",
+    columns=["id", "text", "category"],
+    query_type="HYBRID",
+    filters={"year >=": 2024},
+    num_results=5,
+)</pre>
+      </div>
+    </section>
+
+    <section id="architecture" class="band">
+      <div class="container">
+        <h2>Architecture</h2>
+        <p class="subtitle">Five focused Rust crates with zero <code>unwrap()</code>/<code>expect()</code> in libraries, typed <code>thiserror</code> errors, and an embedded Web Console at <code>http://127.0.0.1:8084/</code>.</p>
+        <div class="media-frame">
+          <img src="assets/architecture.png" alt="vectorhouse-local architecture diagram" />
+        </div>
+      </div>
+    </section>
+
+    <section id="parity" class="band">
+      <div class="container">
+        <h2>Wire API Coverage (v0.1.0)</h2>
+        <p class="subtitle">All endpoints enforce local OAuth 2.0 &amp; Unity Catalog RBAC before touching index state. See <code>COMPATIBILITY.md</code> for detailed behavioral notes.</p>
+        <table>
+          <thead>
+            <tr><th>Surface</th><th>Endpoints</th><th>Status</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>OAuth 2.0 &amp; RBAC</td><td><code>POST /oidc/v1/token</code> (<code>401</code>/<code>403</code> Databricks JSON)</td><td class="status-ok">Implemented</td></tr>
+            <tr><td>Vector Search Endpoints</td><td><code>GET/POST /api/2.0/vector-search/endpoints</code>, <code>GET/DELETE .../endpoints/{name}</code></td><td class="status-ok">Implemented</td></tr>
+            <tr><td>Vector Search Indexes</td><td><code>GET/POST /api/2.0/vector-search/indexes</code>, <code>GET/DELETE .../indexes/{name}</code></td><td class="status-ok">Implemented</td></tr>
+            <tr><td>Query / Upsert / Delete / Sync</td><td><code>.../query</code> (<code>ANN|HYBRID</code>), <code>.../upsert-data</code>, <code>.../delete-data</code>, <code>.../sync</code></td><td class="status-ok">Implemented</td></tr>
+            <tr><td>Mosaic AI Gateway</td><td><code>GET /serving-endpoints</code>, <code>POST /serving-endpoints/{name}/invocations</code> (+ <code>/api/2.0</code>)</td><td class="status-ok">Implemented</td></tr>
+            <tr><td>Console &amp; Observability</td><td><code>GET /</code>, <code>GET /healthz</code>, <code>GET /readyz</code>, <code>GET /metrics</code>, <code>GET /api/2.0/vectorhouse/audit</code></td><td class="status-ok">Implemented</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="band">
+      <div class="container">
+        <div class="cta-box">
+          <h2>Test hybrid search &amp; RBAC right in your browser</h2>
+          <p>Launch the zero-install client-side simulator to run ANN vs. HYBRID BM25+RRF queries, trigger Delta-Sync v2 watermarks, and test Databricks 401/403 envelopes.</p>
+          <a class="btn btn-primary" href="demo.html">&#9654; Launch Interactive Demo</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <div>
+        Part of <a href="https://localhouse.dev" target="_blank" rel="noopener">localhouse.dev</a> &middot;
+        <a href="https://zerobus.localhouse.dev" target="_blank" rel="noopener">zerobus-local</a> &middot;
+        <a href="https://github.com/david-engelmann/vectorhouse-local" target="_blank" rel="noopener">GitHub</a> &middot;
+        MIT License
+      </div>
+      <div>Not affiliated with or endorsed by Databricks.</div>
+    </div>
+  </footer>
+
+  <script>
+    const INSTALL_CMDS = {
+      source: "cargo run --bin vectorhoused -- serve",
+      docker: "docker compose up --build",
+      cargo: "cargo install --git https://github.com/david-engelmann/vectorhouse-local vectorhoused"
+    };
+    let currentInstall = "source";
+    function setInstall(key, btn) {
+      currentInstall = key;
+      document.querySelectorAll(".install-tab").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById("install-text").textContent = INSTALL_CMDS[key];
+    }
+    function copyInstall() {
+      navigator.clipboard.writeText(INSTALL_CMDS[currentInstall]).catch(() => {});
+    }
+  </script>
+</body>
+</html>

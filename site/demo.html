@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Interactive Browser Demo — vectorhouse-local (vectorhoused)</title>
+  <meta name="description" content="Try vectorhoused in your browser: run ANN vs HYBRID BM25+RRF vector search, test 401/403 RBAC envelopes, trigger Delta-Sync v2 watermarks, and invoke Mosaic AI Gateway." />
+  <style>
+    :root {
+      --bg: #09090b;
+      --panel: #121318;
+      --panel-alt: #181920;
+      --border: rgba(255, 255, 255, 0.09);
+      --code: #0b0c10;
+      --text: #fafafa;
+      --muted: #a1a1aa;
+      --accent: #f97316;
+      --accent-soft: rgba(249, 115, 22, 0.14);
+      --teal: #10b981;
+      --teal-soft: rgba(16, 185, 129, 0.12);
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --err: #f87171;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Inter, sans-serif;
+      line-height: 1.45; min-height: 100vh;
+    }
+    code, pre, .mono { font-family: "SF Mono", ui-monospace, Menlo, monospace; }
+    .sim-banner {
+      background: linear-gradient(90deg, rgba(249, 115, 22, 0.16), rgba(16, 185, 129, 0.14));
+      border-bottom: 1px solid rgba(249, 115, 22, 0.3);
+      padding: 8px 20px; font-size: 0.82rem;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .sim-banner a {
+      color: #6ee7b7; text-decoration: none; font-weight: 600;
+      border: 1px solid rgba(16, 185, 129, 0.35); padding: 3px 10px; border-radius: 6px;
+      background: rgba(9, 9, 11, 0.65);
+    }
+    header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 13px 22px; background: var(--panel); border-bottom: 1px solid var(--border);
+      position: sticky; top: 0; z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1rem; }
+    .badge {
+      background: var(--accent); color: #fff; font-family: "SF Mono", Menlo, monospace;
+      font-size: 0.72rem; padding: 3px 8px; border-radius: 6px;
+    }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 700;
+      border: 1px solid var(--border); background: var(--panel-alt); color: var(--muted);
+    }
+    .pill.ok { color: var(--ok); border-color: rgba(52, 211, 153, 0.35); background: var(--teal-soft); }
+    .pill.err { color: var(--err); border-color: rgba(248, 113, 113, 0.35); }
+    .head-right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .head-link {
+      color: var(--muted); text-decoration: none; font-size: 0.8rem; font-weight: 600;
+      border: 1px solid var(--border); padding: 5px 10px; border-radius: 7px;
+    }
+    .head-link:hover { color: #fff; border-color: var(--muted); }
+    main { max-width: 1400px; margin: 0 auto; padding: 18px 22px 36px; display: grid; gap: 16px; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+    .kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+    .kpi-l { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .kpi-v { font-size: 1.56rem; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .kpi-v.teal { color: var(--teal); }
+    .kpi-v.accent { color: var(--accent); }
+    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px; display: grid; gap: 12px; }
+    .panel h2 { font-size: 0.94rem; font-weight: 750; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 16px; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button {
+      cursor: pointer; border: 1px solid var(--border); border-radius: 7px;
+      padding: 7px 12px; font-size: 0.8rem; font-weight: 650;
+      background: var(--panel-alt); color: var(--text); transition: 0.14s ease;
+    }
+    button:hover { border-color: var(--muted); }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.teal { background: var(--teal-soft); border-color: rgba(16, 185, 129, 0.45); color: #6ee7b7; }
+    button.danger { background: rgba(248, 113, 113, 0.12); border-color: rgba(248, 113, 113, 0.4); color: #fecaca; }
+    button.active { border-color: var(--accent); background: var(--accent-soft); color: #ffedd5; }
+    input, select {
+      background: var(--code); color: var(--text); border: 1px solid var(--border);
+      border-radius: 7px; padding: 7px 10px; font-size: 0.82rem; font-family: inherit;
+    }
+    .field { display: grid; gap: 4px; flex: 1; min-width: 140px; }
+    .field label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+    pre {
+      background: var(--code); border: 1px solid var(--border); border-radius: 8px;
+      padding: 12px; font-size: 0.76rem; overflow: auto; max-height: 270px; color: #e4e4e7;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; }
+    .hint { font-size: 0.78rem; color: var(--muted); }
+    .status-ok { color: var(--ok); font-weight: 650; }
+    .status-err { color: var(--err); font-weight: 650; }
+    footer {
+      max-width: 1400px; margin: 0 auto; padding: 0 22px 28px;
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px;
+      font-size: 0.78rem; color: var(--muted);
+    }
+    footer a { color: #6ee7b7; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="sim-banner">
+    <span><strong>Client-Side Interactive Simulator:</strong> Runs 100% in your browser — real JS cosine + BM25 + RRF ranking, filter evaluator, Delta watermark state machine, and Databricks 401/403 envelopes.</span>
+    <a href="index.html">&larr; Back to Product Site</a>
+  </div>
+
+  <header>
+    <div class="brand">
+      <span class="badge">vectorhoused</span>
+      <span>Interactive RAG Simulator</span>
+      <span class="pill">v0.1.0</span>
+    </div>
+    <div class="head-right">
+      <span id="principal-pill" class="pill ok">Principal: local-admin</span>
+      <a class="head-link" href="https://github.com/david-engelmann/vectorhouse-local" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="kpis">
+      <div class="kpi"><div class="kpi-l">Delta Version</div><div id="kpi-ver" class="kpi-v accent">v1</div></div>
+      <div class="kpi"><div class="kpi-l">Indexed Rows</div><div id="kpi-rows" class="kpi-v teal">4</div></div>
+      <div class="kpi"><div class="kpi-l">Queries Run</div><div id="kpi-queries" class="kpi-v">0</div></div>
+      <div class="kpi"><div class="kpi-l">Delta Syncs</div><div id="kpi-syncs" class="kpi-v">1</div></div>
+      <div class="kpi"><div class="kpi-l">401/403 Denials</div><div id="kpi-denials" class="kpi-v">0</div></div>
+      <div class="kpi"><div class="kpi-l">GW Invocations</div><div id="kpi-gw" class="kpi-v">0</div></div>
+    </section>
+
+    <section class="panel">
+      <h2>
+        <span>1. Principal &amp; Unity Catalog RBAC Switcher</span>
+        <span id="rbac-msg" class="hint mono">Switch principal to test Databricks 401/403 envelopes</span>
+      </h2>
+      <div class="row">
+        <button id="btn-admin" class="active" onclick="setPrincipal('local-admin')">local-admin (ALL_PRIVILEGES)</button>
+        <button id="btn-reader" onclick="setPrincipal('local-reader')">local-reader (SELECT only)</button>
+        <button id="btn-anon" class="danger" onclick="setPrincipal('anonymous')">anonymous (no Bearer token)</button>
+      </div>
+    </section>
+
+    <div class="grid-2">
+      <section class="panel">
+        <h2><span>2. Vector Search Query Playground (ANN vs HYBRID)</span></h2>
+        <div class="row">
+          <div class="field"><label>query_text</label><input id="q-text" value="delta lake acid hybrid search" /></div>
+          <div class="field" style="max-width:120px"><label>query_type</label>
+            <select id="q-type"><option value="HYBRID">HYBRID</option><option value="ANN">ANN</option></select>
+          </div>
+          <div class="field" style="max-width:100px"><label>Category</label>
+            <select id="q-cat"><option value="">All</option><option value="storage">storage</option><option value="search">search</option><option value="security">security</option><option value="gateway">gateway</option></select>
+          </div>
+          <div class="field" style="max-width:95px"><label>Min Year</label><input id="q-year" type="number" value="2023" /></div>
+        </div>
+        <div class="row">
+          <button class="primary" onclick="runSimQuery()">Run Query</button>
+          <span id="q-status" class="hint mono"></span>
+        </div>
+        <div id="q-table"></div>
+        <pre id="q-json" class="mono">Click "Run Query" to see the Databricks-compatible manifest + data_array response.</pre>
+      </section>
+
+      <section class="panel">
+        <h2><span>3. Delta-Sync Watermark &amp; Mosaic AI Gateway</span></h2>
+        <div class="row">
+          <button class="teal" onclick="triggerSync(false)">POST .../sync (check watermark)</button>
+          <button class="primary" onclick="commitAndSync()">Commit Delta v2 &amp; Sync</button>
+          <button onclick="resetSim()">Reset Simulator</button>
+        </div>
+        <pre id="sync-out" class="mono">Delta-Sync index main.rag.docs_delta is currently synced at Delta version v1 (watermark stored).</pre>
+
+        <div class="row" style="margin-top:4px">
+          <div class="field"><label>Serving Endpoint</label>
+            <select id="gw-ep">
+              <option value="vectorhouse-embed-128">vectorhouse-embed-128 (llm/v1/embeddings)</option>
+              <option value="vectorhouse-chat-mock">vectorhouse-chat-mock (llm/v1/chat)</option>
+            </select>
+          </div>
+          <div class="field"><label>Input / Prompt</label><input id="gw-input" value="Explain Delta-Sync watermarks" /></div>
+        </div>
+        <div class="row">
+          <button class="primary" onclick="invokeSimGateway()">POST /serving-endpoints/.../invocations</button>
+        </div>
+        <pre id="gw-out" class="mono">Invoke embeddings or mock chat to inspect deterministic offline responses.</pre>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <span>Part of <a href="https://localhouse.dev" target="_blank" rel="noopener">localhouse.dev</a> &middot; MIT License</span>
+    <span>Not affiliated with or endorsed by Databricks.</span>
+  </footer>
+
+  <script>
+    const BASE_DOCS = [
+      { id: "d1", text: "delta lake acid transactions on object storage with parquet checkpoints", category: "storage", year: 2024 },
+      { id: "d2", text: "pure rust hnsw vector search index with hybrid bm25 rrf ranking", category: "search", year: 2026 },
+      { id: "d3", text: "local oauth jwt rbac enforcement and token scrubbing vcr cassettes", category: "security", year: 2025 },
+      { id: "d4", text: "deterministic unit norm offline embeddings using sha256 feature hashing", category: "gateway", year: 2025 }
+    ];
+    const V2_DOCS = [
+      { id: "d5", text: "mosaic ai gateway optional ollama pass through and rate limiting audit log", category: "gateway", year: 2026 },
+      { id: "d6", text: "delta sync watermark skips unchanged delta lake versions automatically", category: "storage", year: 2026 }
+    ];
+
+    let state = {
+      principal: "local-admin",
+      deltaVersion: 1,
+      syncedVersion: 1,
+      docs: [...BASE_DOCS],
+      queries: 0,
+      syncs: 1,
+      denials: 0,
+      gw: 0
+    };
+
+    function tokenize(s) {
+      return (s || "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    }
+
+    // Deterministic 32-dim signed hash vector for browser simulator
+    function hashEmbed(text, dim = 32) {
+      const vec = new Array(dim).fill(0);
+      for (const tok of tokenize(text)) {
+        let h = 2166136261;
+        for (let i = 0; i < tok.length; i++) {
+          h ^= tok.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        const idx = Math.abs(h) % dim;
+        vec[idx] += (h & 1) === 0 ? 1 : -1;
+        const idx2 = Math.abs(h >> 8) % dim;
+        vec[idx2] += ((h >> 9) & 1) === 0 ? 0.5 : -0.5;
+      }
+      const norm = Math.sqrt(vec.reduce((a, b) => a + b * b, 0)) || 1;
+      return vec.map(v => v / norm);
+    }
+
+    function cosine(a, b) {
+      let s = 0;
+      for (let i = 0; i < a.length; i++) s += a[i] * b[i];
+      return s;
+    }
+
+    function bm25(queryTerms, docText, allDocs) {
+      const terms = tokenize(docText);
+      const tf = {};
+      terms.forEach(t => { tf[t] = (tf[t] || 0) + 1; });
+      const avgdl = allDocs.reduce((s, d) => s + tokenize(d.text).length, 0) / Math.max(allDocs.length, 1);
+      let score = 0;
+      const N = allDocs.length;
+      for (const q of queryTerms) {
+        const df = allDocs.filter(d => tokenize(d.text).includes(q)).length;
+        if (!df) continue;
+        const idf = Math.log((N - df + 0.5) / (df + 0.5) + 1);
+        const f = tf[q] || 0;
+        if (!f) continue;
+        score += idf * ((f * 2.2) / (f + 1.2 * (0.25 + 0.75 * (terms.length / avgdl))));
+      }
+      return score;
+    }
+
+    function makeError(code, msg) {
+      state.denials++;
+      updateKpis();
+      return {
+        error_code: code,
+        message: msg,
+        error_id: "00000000-0000-4000-8000-" + String(state.denials).padStart(12, "0"),
+        request_id: "req-" + Date.now()
+      };
+    }
+
+    function updateKpis() {
+      document.getElementById("kpi-ver").textContent = "v" + state.deltaVersion;
+      document.getElementById("kpi-rows").textContent = state.docs.length;
+      document.getElementById("kpi-queries").textContent = state.queries;
+      document.getElementById("kpi-syncs").textContent = state.syncs;
+      document.getElementById("kpi-denials").textContent = state.denials;
+      document.getElementById("kpi-gw").textContent = state.gw;
+    }
+
+    function setPrincipal(p) {
+      state.principal = p;
+      document.getElementById("btn-admin").classList.toggle("active", p === "local-admin");
+      document.getElementById("btn-reader").classList.toggle("active", p === "local-reader");
+      document.getElementById("btn-anon").classList.toggle("active", p === "anonymous");
+      const pill = document.getElementById("principal-pill");
+      pill.textContent = "Principal: " + p;
+      pill.className = p === "anonymous" ? "pill err" : "pill ok";
+      document.getElementById("rbac-msg").textContent =
+        p === "local-admin" ? "Full access (SELECT, MODIFY, MANAGE)" :
+        p === "local-reader" ? "Read-only (SELECT allowed, sync returns 403)" :
+        "No Bearer token (all protected APIs return 401)";
+    }
+
+    function runSimQuery() {
+      const qStatus = document.getElementById("q-status");
+      const qJson = document.getElementById("q-json");
+      const qTable = document.getElementById("q-table");
+      if (state.principal === "anonymous") {
+        qTable.innerHTML = "";
+        qStatus.textContent = "HTTP 401 UNAUTHENTICATED";
+        qStatus.className = "hint mono status-err";
+        qJson.textContent = JSON.stringify(makeError("UNAUTHENTICATED", "Missing Authorization header."), null, 2);
+        return;
+      }
+
+      state.queries++;
+      const text = document.getElementById("q-text").value;
+      const mode = document.getElementById("q-type").value;
+      const cat = document.getElementById("q-cat").value;
+      const minYear = Number(document.getElementById("q-year").value) || 0;
+
+      const filtered = state.docs.filter(d => (!cat || d.category === cat) && d.year >= minYear);
+      const qv = hashEmbed(text);
+      const qTerms = tokenize(text);
+
+      const vecRanked = filtered.map(d => ({ d, score: cosine(qv, hashEmbed(d.text)) }))
+        .sort((a, b) => b.score - a.score);
+      let finalHits;
+      if (mode === "HYBRID") {
+        const lexRanked = filtered.map(d => ({ d, score: bm25(qTerms, d.text, filtered) }))
+          .filter(x => x.score > 0)
+          .sort((a, b) => b.score - a.score);
+        const rrf = {};
+        vecRanked.forEach((h, i) => { rrf[h.d.id] = (rrf[h.d.id] || 0) + 1 / (60 + i + 1); });
+        lexRanked.forEach((h, i) => { rrf[h.d.id] = (rrf[h.d.id] || 0) + 1 / (60 + i + 1); });
+        finalHits = filtered.map(d => ({ d, score: rrf[d.id] || 0 })).sort((a, b) => b.score - a.score);
+      } else {
+        finalHits = vecRanked;
+      }
+
+      const dataArray = finalHits.map(h => [h.d.id, h.d.category, h.d.year, h.d.text, Number(h.score.toFixed(4))]);
+      const resp = {
+        manifest: {
+          column_count: 5,
+          columns: [{ name: "id" }, { name: "category" }, { name: "year" }, { name: "text" }, { name: "score" }]
+        },
+        result: { row_count: dataArray.length, data_array: dataArray },
+        debug_info: { response_time: 1.24, ann_time: 0.42, hybrid_time: mode === "HYBRID" ? 0.51 : 0.0 }
+      };
+
+      let html = "<table><thead><tr><th>id</th><th>category</th><th>year</th><th>text</th><th>score</th></tr></thead><tbody>";
+      for (const r of dataArray) {
+        html += "<tr><td class='mono'>" + r[0] + "</td><td>" + r[1] + "</td><td>" + r[2] + "</td><td>" + r[3] + "</td><td class='mono'>" + r[4] + "</td></tr>";
+      }
+      html += "</tbody></table>";
+      qTable.innerHTML = html;
+      qStatus.textContent = "HTTP 200 (" + mode + ", " + dataArray.length + " hit(s))";
+      qStatus.className = "hint mono status-ok";
+      qJson.textContent = JSON.stringify(resp, null, 2);
+      updateKpis();
+    }
+
+    function triggerSync(force) {
+      const out = document.getElementById("sync-out");
+      if (state.principal === "anonymous") {
+        out.textContent = "HTTP 401\n" + JSON.stringify(makeError("UNAUTHENTICATED", "Missing Authorization header."), null, 2);
+        return;
+      }
+      if (state.principal !== "local-admin") {
+        out.textContent = "HTTP 403\n" + JSON.stringify(makeError("PERMISSION_DENIED", "Principal 'local-reader' does not have Modify privilege on vector_search_index 'main.rag.docs_delta'."), null, 2);
+        return;
+      }
+      if (!force && state.syncedVersion === state.deltaVersion) {
+        out.textContent = "HTTP 200\n" + JSON.stringify({
+          status: "NO_OP",
+          delta_version: state.deltaVersion,
+          indexed_row_count: state.docs.length
+        }, null, 2);
+        return;
+      }
+      state.syncedVersion = state.deltaVersion;
+      state.syncs++;
+      out.textContent = "HTTP 200\n" + JSON.stringify({
+        status: "SYNCED",
+        delta_version: state.deltaVersion,
+        indexed_row_count: state.docs.length,
+        success_row_count: state.docs.length,
+        failed_primary_keys: []
+      }, null, 2);
+      updateKpis();
+    }
+
+    function commitAndSync() {
+      if (state.principal !== "local-admin") {
+        triggerSync(false);
+        return;
+      }
+      if (state.deltaVersion < 2) {
+        state.deltaVersion = 2;
+        state.docs = [...BASE_DOCS, ...V2_DOCS];
+      }
+      triggerSync(false);
+    }
+
+    function resetSim() {
+      state = { principal: "local-admin", deltaVersion: 1, syncedVersion: 1, docs: [...BASE_DOCS], queries: 0, syncs: 1, denials: 0, gw: 0 };
+      setPrincipal("local-admin");
+      document.getElementById("sync-out").textContent = "Reset to Delta v1 (4 indexed rows).";
+      document.getElementById("q-table").innerHTML = "";
+      updateKpis();
+    }
+
+    function invokeSimGateway() {
+      const out = document.getElementById("gw-out");
+      if (state.principal === "anonymous") {
+        out.textContent = "HTTP 401\n" + JSON.stringify(makeError("UNAUTHENTICATED", "Missing Authorization header."), null, 2);
+        return;
+      }
+      state.gw++;
+      const ep = document.getElementById("gw-ep").value;
+      const input = document.getElementById("gw-input").value;
+      let resp;
+      if (ep.includes("chat")) {
+        resp = {
+          id: "chatcmpl-demo01",
+          object: "chat.completion",
+          created: Math.floor(Date.now() / 1000),
+          model: ep,
+          choices: [{
+            index: 0,
+            message: { role: "assistant", content: "[vectorhouse-mock:" + ep + "] Deterministic offline response for: " + input },
+            finish_reason: "stop"
+          }],
+          usage: { prompt_tokens: tokenize(input).length, completion_tokens: 10, total_tokens: tokenize(input).length + 10 }
+        };
+      } else {
+        const preview = hashEmbed(input, 8).map(v => Number(v.toFixed(4)));
+        resp = {
+          object: "list",
+          data: [{ object: "embedding", index: 0, embedding_preview_first_8: preview, full_dimensions: 128 }],
+          model: ep,
+          usage: { prompt_tokens: tokenize(input).length, total_tokens: tokenize(input).length }
+        };
+      }
+      out.textContent = "HTTP 200\n" + JSON.stringify(resp, null, 2);
+      updateKpis();
+    }
+
+    updateKpis();
+    runSimQuery();
+  </script>
+</body>
+</html>

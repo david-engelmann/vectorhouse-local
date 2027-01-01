@@ -1,0 +1,28 @@
+services:
+  vectorhoused:
+    build: .
+    ports:
+      - "127.0.0.1:8084:8084"
+    volumes:
+      - vectorhouse-data:/var/lib/vectorhouse/data
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8084/healthz')\" || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  # Optional local S3-compatible object store for testing s3:// Delta-Sync tables offline:
+  # s3:
+  #   image: chrislusf/seaweedfs:latest
+  #   command: server -s3 -s3.port=9000 -s3.autoCreateBucket -dir=/data
+  #   ports:
+  #     - "127.0.0.1:9000:9000"
+  #   healthcheck:
+  #     test: ["CMD", "curl", "-sf", "http://127.0.0.1:9000/healthz"]
+  #     interval: 5s
+  #     timeout: 3s
+  #     retries: 10
+
+volumes:
+  vectorhouse-data:

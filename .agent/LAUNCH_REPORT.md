@@ -1,44 +1,43 @@
 # Launch Report — vectorhouse-local `0.1.0`
 
-- **Date:** 2026-12-30
+- **Date:** 2027-01-01
 - **Repository:** `https://github.com/david-engelmann/vectorhouse-local`
-- **Commit on `origin/main`:** `8466475` (`feat: implement vectorhouse-local 0.1.0 (vectorhoused)`)
-- **GitHub Actions CI:** [Run 52745632101](https://github.com/david-engelmann/vectorhouse-local/actions/runs/52745632101) — **4/4 jobs green**
-  - `Supply Chain (cargo-deny)`: passed (47s)
-  - `MSRV Check (1.95.0)`: passed (2m6s)
-  - `Offline VCR Audit & Secret Leak Scan`: passed (2m24s)
-  - `Build, Lint, Test & Docs (ubuntu-latest)`: passed (4m6s)
+- **Product Site:** `https://david-engelmann.github.io/vectorhouse-local/`
+- **Interactive Demo:** `https://david-engelmann.github.io/vectorhouse-local/demo.html`
 
 ## Delivered Crates (`0.1.0`, MSRV `1.95.0`, MIT)
 - `vectorhouse-index`: Deterministic pure-Rust HNSW + exact ANN index (`cosine`, `dot_product`, `l2`), filtered-recall fallback, SQL-like `filter_string` + Databricks `filters_json` parser/evaluator, BM25 + RRF hybrid search, atomic disk snapshots, and real Delta-Sync reader/watermark tracker over `delta-rs` v1.1.
 - `vectorhouse-gateway`: Mosaic AI Gateway `/serving-endpoints` and `/serving-endpoints/{name}/invocations` handler (plus `/api/2.0` aliases), deterministic unit-norm SHA-256 signed projection offline embeddings, mock chat completions, opt-in Ollama pass-through, token-bucket rate limiting, and bounded secret-scrubbed payload audit log.
-- `vectorhouse-api`: Wire-compatible Axum REST API with local `POST /oidc/v1/token` OAuth 2.0 JWT issuer (ephemeral CSPRNG key), Unity Catalog RBAC (`401`/`403` Databricks error envelopes), Vector Search endpoints/indexes CRUD, `query`, `upsert-data`, `delete-data`, `sync`, and `/healthz`, `/readyz`, `/metrics`.
+- `vectorhouse-api`: Wire-compatible Axum REST API with local `POST /oidc/v1/token` OAuth 2.0 JWT issuer (ephemeral CSPRNG key), Unity Catalog RBAC (`401`/`403` Databricks error envelopes), Vector Search endpoints/indexes CRUD, `query`, `upsert-data`, `delete-data`, `sync`, embedded Web Console UI (`GET /`), admin scrubbed audit API (`GET /api/2.0/vectorhouse/audit`), `/healthz`, `/readyz`, `/metrics`, and embeddable `VectorhouseTestServer` / `VectorhouseTestServerBuilder`.
 - `vectorhouse-vcr`: Token-scrubbing HTTP VCR recorder, mandatory post-scrub leak scanner, and `--strict-diff` conformance replayer.
-- `vectorhoused`: Daemon CLI (`serve`, `init`, `sync`, `query`, `vcr-capture`, `vcr-replay`) with exit codes `0`/`1`/`2`/`3` and graceful shutdown.
+- `vectorhoused`: Daemon CLI (`serve`, `init`, `sync`, `query`, `vcr-capture`, `vcr-replay`) with exit codes `0`/`1`/`2`/`3`, graceful shutdown, and `[package.metadata.binstall]`.
+
+## Launch Polish & Assets
+- Embedded dark-mode Web Console (`GET /`) with live KPIs, OAuth token switcher (`local-admin` / `local-reader` / anonymous), endpoint/index CRUD, `ANN` vs. `HYBRID` query playground, Mosaic AI Gateway playground, scrubbed audit viewer, and copyable Python/Rust/`curl` snippets.
+- Product landing page (`site/index.html`) + client-side interactive browser simulator (`site/demo.html`) deployed via GitHub Pages (`.github/workflows/pages.yml`).
+- Custom obsidian/orange/teal visuals (zero Databricks logos): `docs/images/hero-banner.png`, `docs/images/architecture.png`, `site/assets/hero-banner.png`, `site/assets/architecture.png`, and `1280x640` `site/assets/og-card.png`.
+- Distribution & community files: `docker-compose.yml`, `examples/vectorhouse.toml`, `examples/python_sdk_quickstart.py`, `CODE_OF_CONDUCT.md`, `ROADMAP.md`, `CONTRIBUTING.md`, `SECURITY.md`, `COMPATIBILITY.md`, `CHANGELOG.md`.
+- Node 24-native GitHub Actions across `ci.yml`, `macos-advisory.yml`, `release.yml`, `release-macos.yml`, and `pages.yml`.
 
 ## Verification Summary
+- `actionlint`: passed (0 issues across all 5 workflows)
+- `python3 -m py_compile examples/python_sdk_quickstart.py`: passed
 - `cargo fmt --all -- --check`: passed
 - `cargo clippy --workspace --all-targets --offline -- -D warnings`: passed (0 warnings; `unwrap_used`, `expect_used`, and `missing_docs` enforced)
-- `cargo test --workspace --offline`: **25/25 passed**
-  - `vectorhouse-api`: 2 passed (including `proptest` JSON query decoder fuzz)
-  - `vectorhouse-gateway`: 4 passed (embeddings, chat/rate limit, audit scrubbing, burst limit)
-  - `vectorhouse-index`: 14 passed (metrics, BM25, RRF, HNSW, filters + `proptest` fuzz, persistence, real `delta-rs` v1.1 read/watermark)
-  - `vectorhouse-vcr`: 4 passed (planted secret-safety test, `proptest` idempotency, strict-diff, leak rejection)
-  - `vectorhoused` (`tests/e2e.rs`): 1 passed (full offline RAG lifecycle, OAuth/RBAC `401`/`403`, `DIRECT_ACCESS`, `DELTA_SYNC` v1 -> `NO_OP` -> v2, Mosaic AI Gateway, `/metrics`, restart persistence)
+- `cargo test --workspace --offline`: **26/26 passed**
+  - `vectorhouse-api`: 2 passed
+  - `vectorhouse-gateway`: 4 passed
+  - `vectorhouse-index`: 14 passed
+  - `vectorhouse-vcr`: 4 passed
+  - `vectorhoused` (`tests/e2e.rs`): 2 passed (full offline RAG lifecycle + Web Console + audit RBAC + restart persistence + `VectorhouseTestServer` in-process harness)
 - `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --offline`: passed
 - `cargo deny check`: `advisories ok, bans ok, licenses ok, sources ok`
 - `cargo package --workspace --allow-dirty --offline --no-verify`: all 5 crates packaged cleanly (not published to crates.io)
-- `actionlint`: passed (0 issues)
-- CLI exit code checks: invalid usage returned `2`; VCR leak fixture returned `3`; committed `tests/fixtures/live` and `tests/fixtures/contract` audited clean
+- VCR audit (`tests/fixtures/live` & `tests/fixtures/contract`): clean (0 leaks)
 
 ## Live Databricks Probe Status
 - Zero live Vector Search or serving endpoints were created.
-- The optional read-only `explorer` CLI auth profile was unavailable (`databricks auth token` / `databricks auth env` returned non-zero), so no live workspace calls were executed and `tests/fixtures/live/` contains no live cassette yet (documented honestly in `COMPATIBILITY.md` and `tests/fixtures/live/README.md`).
+- The optional read-only `explorer` CLI auth profile was unavailable during initial release verification, so no live workspace calls were executed (`COMPATIBILITY.md` and `tests/fixtures/live/README.md`).
 
 ## Secret Safety
-- Zero tokens, JWTs, AWS keys, signed URLs, emails, or real workspace hostnames appear in committed fixtures, documentation, or this report.
-- Verified with both `vectorhoused vcr-replay` and the CI Python regex secret scanner.
-
-## Non-Blocking Notes
-- GitHub Actions emitted a minor runner annotation noting `actions/checkout@v4` targets Node.js 20 (forced onto Node.js 24 by GitHub runners). All 4 jobs succeeded; bumping to a Node 24-native checkout tag can be done in a follow-up maintenance commit.
-- `vectorhouse-local` is ready for `v0.1.0` tagging and crates.io publication once desired (not published in this run per instructions).
+- Zero tokens, JWTs, AWS keys, signed URLs, emails, or real workspace hostnames appear in committed fixtures, docs, site files, or this report.

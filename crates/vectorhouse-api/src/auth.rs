@@ -185,6 +185,37 @@ impl AuthService {
         })
     }
 
+    /// Directly mints a signed local bearer JWT for a configured `client_id` without checking a secret.
+    ///
+    /// Intended for in-process test harnesses such as [`crate::testkit::VectorhouseTestServer`].
+    pub fn mint_for_client(&self, client_id: &str) -> Result<TokenResponse, ApiError> {
+        let resolved = self
+            .principals_by_id
+            .get(client_id)
+            .ok_or_else(|| ApiError::NotFound(format!("unknown principal `{client_id}`")))?;
+
+        let now = Utc::now().timestamp().max(0) as usize;
+        let exp = now.saturating_add(self.token_ttl_secs as usize);
+        let claims = Claims {
+            sub: resolved.principal.subject.clone(),
+            client_id: resolved.principal.client_id.clone(),
+            iss: JWT_ISSUER.to_string(),
+            aud: JWT_AUDIENCE.to_string(),
+            iat: now,
+            exp,
+            roles: resolved.principal.roles.clone(),
+        };
+        let token = encode(&Header::new(Algorithm::HS256), &claims, &self.encoding_key)
+            .map_err(|e| ApiError::Internal(format!("failed signing token: {e}")))?;
+
+        Ok(TokenResponse {
+            access_token: token,
+            token_type: "Bearer".to_string(),
+            expires_in: self.token_ttl_secs,
+            scope: "all-apis".to_string(),
+        })
+    }
+
     /// Authenticates an incoming HTTP request using `Authorization: Bearer <token>`.
     pub fn authenticate(&self, headers: &HeaderMap) -> Result<Principal, ApiError> {
         let auth_header = headers

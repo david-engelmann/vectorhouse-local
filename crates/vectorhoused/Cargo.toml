@@ -12,6 +12,11 @@ description = "MinIO-style local Databricks Vector Search and Mosaic AI Gateway 
 keywords = ["databricks", "vector-search", "rag", "ai-gateway", "cli"]
 categories = ["command-line-utilities", "database-implementations"]
 
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/vectorhoused-v{ version }-{ target }.tar.gz"
+bin-dir = "vectorhoused"
+pkg-fmt = "tgz"
+
 [[bin]]
 name = "vectorhoused"
 path = "src/main.rs"

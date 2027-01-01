@@ -1,0 +1,70 @@
+# vectorhouse-local (vectorhoused) example configuration
+# Synthetic local credentials only — never place real Databricks tokens here.
+
+bind = "127.0.0.1:8084"
+data_dir = ".vectorhouse-data"
+default_engine = "hnsw"
+default_metric = "cosine"
+default_embedding_dim = 128
+max_request_bytes = 16777216
+audit_queue_size = 1024
+
+[auth]
+mode = "enforced"
+token_ttl_secs = 3600
+
+[[auth.principals]]
+client_id = "local-admin"
+client_secret_env = "VECTORHOUSE_ADMIN_SECRET"
+client_secret = "local-dev-admin"
+subject = "local-admin"
+roles = ["admin"]
+[[auth.principals.grants]]
+securable_type = "*"
+securable_name = "*"
+privileges = ["ALL_PRIVILEGES"]
+
+[[auth.principals]]
+client_id = "local-reader"
+client_secret_env = "VECTORHOUSE_READER_SECRET"
+client_secret = "local-dev-reader"
+subject = "local-reader"
+roles = ["reader"]
+[[auth.principals.grants]]
+securable_type = "vector_search_index"
+securable_name = "*"
+privileges = ["SELECT"]
+[[auth.principals.grants]]
+securable_type = "vector_search_endpoint"
+securable_name = "*"
+privileges = ["USE_ENDPOINT"]
+[[auth.principals.grants]]
+securable_type = "serving_endpoint"
+securable_name = "*"
+privileges = ["USE_ENDPOINT"]
+
+[gateway]
+# Uncomment to opt into local Ollama pass-through:
+# ollama_url = "http://127.0.0.1:11434"
+rate_limit_rps = 0
+rate_limit_burst = 64
+audit_capacity = 512
+
+[[gateway.endpoints]]
+name = "vectorhouse-embed-128"
+task = "llm/v1/embeddings"
+embedding_dimension = 128
+
+[[gateway.endpoints]]
+name = "databricks-bge-large-en"
+task = "llm/v1/embeddings"
+embedding_dimension = 1024
+
+[[gateway.endpoints]]
+name = "vectorhouse-chat-mock"
+task = "llm/v1/chat"
+embedding_dimension = 128
+
+[delta_tables]
+# Map Unity Catalog table names to local Delta table directories or object-store URIs:
+# "main.rag.documents" = "./data/documents_delta"
