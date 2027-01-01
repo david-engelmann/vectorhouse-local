@@ -1,6 +1,6 @@
 # vectorhouse-local (`vectorhoused`) Product Roadmap
 
-This roadmap tracks how `vectorhouse-local` (`vectorhoused`) evolves from core offline Vector Search & Mosaic AI Gateway parity (`v0.1.0`) into full local RAG and retrieval infrastructure.
+This roadmap tracks how `vectorhouse-local` (`vectorhoused`) evolves from core offline Vector Search & Mosaic AI Gateway parity (`v0.1.1`) into full local RAG and retrieval infrastructure.
 
 > Not affiliated with or endorsed by Databricks.
 
@@ -23,9 +23,17 @@ This roadmap tracks how `vectorhouse-local` (`vectorhoused`) evolves from core o
 
 ---
 
-## `v0.2.0` — Live Conformance & Multi-SDK Matrix
+## `v0.1.1` — Live Databricks Wire Parity & Strict VCR CI (Shipped)
 
-- [ ] Live read-only Databricks VCR fixture capture & `0`-diff strict conformance matrix when workspace auth is available
+- [x] Scrubbed live read-only Databricks VCR capture (2 cassettes, 5 interactions, zero spend, zero leaks)
+- [x] Exact wire parity: integer `error_code: 401` + `WWW-Authenticate: Bearer realm="DatabricksRealm"`, `404 NOT_FOUND` for missing VS endpoints, `404 RESOURCE_DOES_NOT_EXIST` for missing indexes/serving endpoints, Google RPC `RequestInfo` `details`, and serving-endpoint `capabilities` / `config.served_entities` / `permission_level`
+- [x] In-process E2E strict-diff VCR conformance test + live daemon CI smoke test (Python quickstart, `--strict-diff` replay against `contract` & `live`, graceful `SIGTERM`, `init --tls`)
+- [x] Zero-secret `crates.io` OIDC Trusted Publishing across all 5 workspace crates
+
+---
+
+## `v0.2.0` — Multi-SDK Matrix & Neural Reranking
+
 - [ ] Automated CI matrix testing official `databricks-vectorsearch` and `databricks-sdk` clients against `vectorhoused`
 - [ ] Configurable neural reranker pass-through (Ollama/local HTTP) alongside deterministic `columns_to_rerank`
 

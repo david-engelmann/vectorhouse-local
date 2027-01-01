@@ -45,9 +45,86 @@ fn default_dim() -> usize {
     128
 }
 
+/// Model capability flags reported on a serving endpoint.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ServingEndpointCapabilities {
+    /// Whether Anthropic-style reasoning parameters are supported.
+    pub anthropic_reasoning: bool,
+    /// Whether audio input translation is supported.
+    pub audio_input_translation: bool,
+    /// Whether function/tool calling is supported.
+    pub function_calling: bool,
+    /// Whether image inputs are supported.
+    pub image_input: bool,
+    /// Whether image outputs are supported.
+    pub image_output: bool,
+    /// Whether long-context windows are supported.
+    pub long_context: bool,
+    /// Whether OpenAI-style reasoning parameters are supported.
+    pub openai_reasoning: bool,
+    /// Whether priority processing is supported.
+    pub priority_processing: bool,
+    /// Whether video input translation is supported.
+    pub video_input_translation: bool,
+}
+
+/// Foundation model metadata embedded inside a served entity definition.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ServedFoundationModel {
+    /// Whether AI Gateway v2 is supported.
+    pub ai_gateway_v2_supported: bool,
+    /// Supported API route types.
+    pub api_types: Vec<String>,
+    /// Human-readable model description.
+    pub description: String,
+    /// Display name for the foundation model.
+    pub display_name: String,
+    /// Documentation URL.
+    pub docs: String,
+    /// Input token pricing string.
+    pub input_price: String,
+    /// Whether the model is deprecated.
+    pub is_deprecated: bool,
+    /// Model family class identifier.
+    pub model_class: String,
+    /// Fully qualified Unity Catalog model identifier.
+    pub name: String,
+    /// Output token pricing string.
+    pub price: String,
+    /// Pricing unit label.
+    pub price_unit: String,
+    /// Pricing model label.
+    pub pricing_model: String,
+}
+
+/// Served entity descriptor matching live Databricks `GET /api/2.0/serving-endpoints`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ServedEntityInfo {
+    /// Fully qualified entity name.
+    pub entity_name: String,
+    /// Foundation model metadata.
+    pub foundation_model: ServedFoundationModel,
+    /// Served entity name.
+    pub name: String,
+    /// Served entity type (e.g. `"FOUNDATION_MODEL"`).
+    #[serde(rename = "type")]
+    pub entity_type: String,
+}
+
+/// Serving endpoint config block containing served entities.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ServingEndpointConfig {
+    /// Served entities attached to this endpoint.
+    pub served_entities: Vec<ServedEntityInfo>,
+}
+
 /// Public endpoint metadata returned by `GET /serving-endpoints`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ServingEndpointInfo {
+    /// Model capability flags.
+    pub capabilities: ServingEndpointCapabilities,
+    /// Endpoint configuration including served entities.
+    pub config: ServingEndpointConfig,
     /// Serving endpoint name.
     pub name: String,
     /// Task type string.
@@ -58,6 +135,8 @@ pub struct ServingEndpointInfo {
     pub creation_timestamp: i64,
     /// Last updated timestamp (ms since UNIX epoch).
     pub last_updated_timestamp: i64,
+    /// Caller permission level (`"CAN_MANAGE"`).
+    pub permission_level: String,
     /// Ready state structure matching Databricks Serving Endpoints API.
     pub state: ServingEndpointState,
     /// Output dimension for embedding endpoints.
@@ -286,12 +365,45 @@ impl ServingGateway {
     }
 
     fn to_info(&self, spec: &ServingEndpointSpec) -> ServingEndpointInfo {
+        let is_chat = spec.task == EndpointTask::Chat;
+        let api_types = if is_chat {
+            vec!["mlflow/v1/chat/completions".to_string()]
+        } else {
+            vec!["mlflow/v1/embeddings".to_string()]
+        };
+        let entity_name = format!("system.ai.{}", spec.name);
         ServingEndpointInfo {
+            capabilities: ServingEndpointCapabilities {
+                function_calling: is_chat,
+                ..ServingEndpointCapabilities::default()
+            },
+            config: ServingEndpointConfig {
+                served_entities: vec![ServedEntityInfo {
+                    entity_name: entity_name.clone(),
+                    foundation_model: ServedFoundationModel {
+                        ai_gateway_v2_supported: true,
+                        api_types,
+                        description: format!("Local offline serving endpoint for {}.", spec.name),
+                        display_name: spec.name.clone(),
+                        docs: "https://david-engelmann.github.io/vectorhouse-local/".to_string(),
+                        input_price: "0".to_string(),
+                        is_deprecated: false,
+                        model_class: "local".to_string(),
+                        name: entity_name,
+                        price: "0".to_string(),
+                        price_unit: "DBUs per 1M tokens".to_string(),
+                        pricing_model: "Local-offline".to_string(),
+                    },
+                    name: spec.name.clone(),
+                    entity_type: "FOUNDATION_MODEL".to_string(),
+                }],
+            },
             name: spec.name.clone(),
             task: spec.task,
             endpoint_type: "FOUNDATION_MODEL_API".to_string(),
             creation_timestamp: self.created_ms,
             last_updated_timestamp: self.created_ms,
+            permission_level: "CAN_MANAGE".to_string(),
             state: ServingEndpointState {
                 ready: "READY".to_string(),
                 config_update: "NOT_UPDATING".to_string(),

@@ -4,6 +4,19 @@ All notable changes to `vectorhouse-local` will be documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.1] - 2027-01-01
+
+### Changed
+- Aligned HTTP wire shapes to **0 `--strict-diff` mismatches** against 5 real read-only Databricks HTTP interactions across 2 scrubbed live cassettes (`tests/fixtures/live/`):
+  - `ApiError::Unauthenticated` returns integer `error_code: 401` and `WWW-Authenticate: Bearer realm="DatabricksRealm"`.
+  - Added `ApiError::EndpointNotFound` returning `404` with `error_code: "NOT_FOUND"` for missing Vector Search endpoints (preserving `RESOURCE_DOES_NOT_EXIST` for indexes and serving endpoints).
+  - Added Google RPC `details` (`@type: "type.googleapis.com/google.rpc.RequestInfo"`) to `DatabricksErrorBody`.
+  - Enriched `ServingEndpointInfo` with `capabilities`, `config.served_entities[].foundation_model`, and `permission_level: "CAN_MANAGE"`.
+  - Updated `vectorhouse-vcr::compare_json_shape` to enforce exact equality on both string and integer `error_code` values.
+- Added in-process E2E strict-diff VCR conformance test (`replays_committed_vcr_fixtures_with_zero_strict_diffs`) covering all 9 contract and live interactions.
+- Added live daemon E2E smoke test to `.github/workflows/ci.yml` (Python quickstart, `--strict-diff` VCR replay against `contract` & `live`, graceful `SIGTERM` exit, and `init --tls`).
+- Updated Web Console, Product Site, Interactive Demo, `README.md`, `COMPATIBILITY.md`, and `ROADMAP.md` for `v0.1.1`.
+
 ## [0.1.0] - 2026-12-29
 
 ### Added

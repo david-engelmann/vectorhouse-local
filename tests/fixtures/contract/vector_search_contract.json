@@ -30,10 +30,17 @@
         "status": 401,
         "headers": {},
         "body": {
-          "error_code": "UNAUTHENTICATED",
+          "error_code": 401,
           "message": "Missing Authorization header.",
           "error_id": "00000000-0000-0000-0000-000000000000",
-          "request_id": "00000000-0000-0000-0000-000000000000"
+          "request_id": "00000000-0000-0000-0000-000000000000",
+          "details": [
+            {
+              "@type": "type.googleapis.com/google.rpc.RequestInfo",
+              "request_id": "00000000-0000-0000-0000-000000000000",
+              "serving_data": ""
+            }
+          ]
         }
       },
       "note": "Verifies Databricks-shaped 401 error envelope"
@@ -51,10 +58,17 @@
         "status": 404,
         "headers": {},
         "body": {
-          "error_code": "RESOURCE_DOES_NOT_EXIST",
-          "message": "Vector search endpoint not found.",
+          "error_code": "NOT_FOUND",
+          "message": "AI Search endpoint __vectorhouse_probe_missing__ not found.",
           "error_id": "00000000-0000-0000-0000-000000000000",
-          "request_id": "00000000-0000-0000-0000-000000000000"
+          "request_id": "00000000-0000-0000-0000-000000000000",
+          "details": [
+            {
+              "@type": "type.googleapis.com/google.rpc.RequestInfo",
+              "request_id": "00000000-0000-0000-0000-000000000000",
+              "serving_data": ""
+            }
+          ]
         }
       },
       "note": "Verifies Databricks-shaped 404 error envelope"

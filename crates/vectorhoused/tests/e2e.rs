@@ -208,9 +208,13 @@ async fn full_offline_rag_lifecycle_and_restart_persistence() {
         .json_call(Method::GET, "/api/2.0/vector-search/endpoints", None, None)
         .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
-    assert_eq!(unauth_json["error_code"], "UNAUTHENTICATED");
+    assert_eq!(unauth_json["error_code"], 401);
     assert!(unauth_json["error_id"].is_string());
     assert!(unauth_json["request_id"].is_string());
+    assert_eq!(
+        unauth_json["details"][0]["@type"],
+        "type.googleapis.com/google.rpc.RequestInfo"
+    );
 
     // 3. Issue local OAuth JWTs for admin and read-only reader.
     let admin_tok = app.get_token("local-admin", "local-dev-admin").await;
@@ -623,5 +627,109 @@ async fn testkit_in_process_server_mints_valid_tokens() {
         .expect("request");
     let resp = srv.router().oneshot(req).await.expect("router response");
     assert_eq!(resp.status(), StatusCode::OK);
+    srv.shutdown().await.expect("shutdown testkit");
+}
+
+#[tokio::test]
+async fn replays_committed_vcr_fixtures_with_zero_strict_diffs() {
+    use std::path::PathBuf;
+    use vectorhouse_vcr::{compare_json_shape, Scrubber, VcrCassette};
+
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let fixtures_root = manifest_dir
+        .parent()
+        .expect("crates dir")
+        .parent()
+        .expect("repo root")
+        .join("tests/fixtures");
+
+    let scrubber = Scrubber::new().expect("scrubber");
+    let srv = VectorhouseTestServer::builder()
+        .build_in_process()
+        .expect("build in-process server");
+    let admin_token = srv.mint_token("local-admin").expect("mint admin token");
+
+    let mut total_interactions = 0usize;
+    for suite in ["contract", "live"] {
+        let dir = fixtures_root.join(suite);
+        let leaks = scrubber.scan_fixture_dir(&dir).expect("scan fixture dir");
+        assert!(leaks.is_empty(), "leaks in {suite}: {leaks:?}");
+
+        let mut files: Vec<_> = std::fs::read_dir(&dir)
+            .expect("read fixture dir")
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("json"))
+            .collect();
+        files.sort();
+        assert!(!files.is_empty(), "no json cassettes in {suite}");
+
+        for file in files {
+            let raw = std::fs::read_to_string(&file).expect("read cassette");
+            let cassette: VcrCassette = serde_json::from_str(&raw).expect("parse cassette");
+            for interaction in &cassette.interactions {
+                total_interactions += 1;
+                let method =
+                    Method::from_bytes(interaction.request.method.as_bytes()).expect("method");
+                let mut builder = Request::builder()
+                    .method(method)
+                    .uri(&interaction.request.path);
+                let had_auth = interaction
+                    .request
+                    .headers
+                    .keys()
+                    .any(|k| k.eq_ignore_ascii_case("authorization"));
+                if had_auth {
+                    builder =
+                        builder.header(header::AUTHORIZATION, format!("Bearer {admin_token}"));
+                }
+                let body = match &interaction.request.body {
+                    Some(v) => {
+                        builder = builder.header(header::CONTENT_TYPE, "application/json");
+                        Body::from(serde_json::to_vec(v).expect("encode request body"))
+                    }
+                    None => Body::empty(),
+                };
+                let req = builder.body(body).expect("build request");
+                let resp = srv.router().oneshot(req).await.expect("router response");
+                let status = resp.status();
+                if status == StatusCode::UNAUTHORIZED {
+                    let www_auth = resp
+                        .headers()
+                        .get(header::WWW_AUTHENTICATE)
+                        .and_then(|v| v.to_str().ok());
+                    assert_eq!(
+                        www_auth,
+                        Some("Bearer realm=\"DatabricksRealm\""),
+                        "cassette={} interaction={}",
+                        file.display(),
+                        interaction.name
+                    );
+                }
+                assert_eq!(
+                    status.as_u16(),
+                    interaction.response.status,
+                    "status mismatch cassette={} interaction={}",
+                    file.display(),
+                    interaction.name
+                );
+                if let Some(expected_body) = &interaction.response.body {
+                    let bytes = to_bytes(resp.into_body(), 10 * 1024 * 1024)
+                        .await
+                        .expect("read body");
+                    let actual_body: Value =
+                        serde_json::from_slice(&bytes).expect("decode json body");
+                    let mut diffs = Vec::new();
+                    compare_json_shape("$", expected_body, &actual_body, &mut diffs);
+                    assert!(
+                        diffs.is_empty(),
+                        "strict diff mismatch cassette={} interaction={}: {diffs:?}",
+                        file.display(),
+                        interaction.name
+                    );
+                }
+            }
+        }
+    }
+    assert_eq!(total_interactions, 9);
     srv.shutdown().await.expect("shutdown testkit");
 }

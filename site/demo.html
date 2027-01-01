@@ -118,7 +118,7 @@
     <div class="brand">
       <span class="badge">vectorhoused</span>
       <span>Interactive RAG Simulator</span>
-      <span class="pill">v0.1.0</span>
+      <span class="pill">v0.1.1</span>
     </div>
     <div class="head-right">
       <span id="principal-pill" class="pill ok">Principal: local-admin</span>
@@ -332,9 +332,9 @@
       const qTable = document.getElementById("q-table");
       if (state.principal === "anonymous") {
         qTable.innerHTML = "";
-        qStatus.textContent = "HTTP 401 UNAUTHENTICATED";
+        qStatus.textContent = "HTTP 401 (error_code: 401)";
         qStatus.className = "hint mono status-err";
-        qJson.textContent = JSON.stringify(makeError("UNAUTHENTICATED", "Missing Authorization header."), null, 2);
+        qJson.textContent = JSON.stringify(makeError(401, "Missing Authorization header."), null, 2);
         return;
       }
       const injected = maybeInjectFault();
@@ -396,7 +396,7 @@
     function triggerSync(force) {
       const out = document.getElementById("sync-out");
       if (state.principal === "anonymous") {
-        out.textContent = "HTTP 401\n" + JSON.stringify(makeError("UNAUTHENTICATED", "Missing Authorization header."), null, 2);
+        out.textContent = "HTTP 401\n" + JSON.stringify(makeError(401, "Missing Authorization header."), null, 2);
         return;
       }
       if (state.principal !== "local-admin") {
@@ -446,7 +446,7 @@
     function invokeSimGateway() {
       const out = document.getElementById("gw-out");
       if (state.principal === "anonymous") {
-        out.textContent = "HTTP 401\n" + JSON.stringify(makeError("UNAUTHENTICATED", "Missing Authorization header."), null, 2);
+        out.textContent = "HTTP 401\n" + JSON.stringify(makeError(401, "Missing Authorization header."), null, 2);
         return;
       }
       state.gw++;

@@ -4194,7 +4194,7 @@ checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
 
 [[package]]
 name = "vectorhouse-api"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -4226,7 +4226,7 @@ dependencies = [
 
 [[package]]
 name = "vectorhouse-gateway"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "reqwest 0.12.28",
@@ -4243,7 +4243,7 @@ dependencies = [
 
 [[package]]
 name = "vectorhouse-index"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arrow",
  "chrono",
@@ -4263,7 +4263,7 @@ dependencies = [
 
 [[package]]
 name = "vectorhouse-vcr"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "proptest",
@@ -4279,7 +4279,7 @@ dependencies = [
 
 [[package]]
 name = "vectorhoused"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arrow",
  "axum",

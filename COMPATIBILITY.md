@@ -1,11 +1,18 @@
-# Compatibility Matrix — vectorhouse-local `0.1.0`
+# Compatibility Matrix — vectorhouse-local `0.1.1`
 
 `vectorhouse-local` targets wire compatibility with the Databricks Vector Search REST API, Mosaic AI Gateway serving-endpoints API, and OAuth 2.0 `client_credentials` token flow for **offline local development and CI**.
 
 > Not affiliated with or endorsed by Databricks.
 
-## Live Workspace Conformance Note
-No live Databricks Vector Search or serving endpoints were created during `0.1.0` verification. The optional read-only CLI profile (`explorer`) was not authenticated in this environment (`databricks auth token` / `databricks auth env` returned non-zero), so zero live requests were executed. All response schemas below are implemented from the documented Databricks REST API specification and verified offline via unit, property (`proptest`), and end-to-end tests. See [tests/fixtures/live/README.md](tests/fixtures/live/README.md) to capture scrubbed live read-only cassettes when authenticated.
+## Live Workspace Conformance Verification
+Verified with **0 `--strict-diff` mismatches** against 5 real read-only Databricks HTTP interactions across 2 scrubbed cassettes in [`tests/fixtures/live/`](tests/fixtures/live/README.md) (plus 4 synthetic contract interactions in `tests/fixtures/contract/`), enforced in CI on every push and PR. Zero Vector Search or serving endpoints were created during live capture.
+
+Parity alignments verified from live capture in `0.1.1`:
+- Unauthenticated `401` responses return integer `error_code: 401` and `WWW-Authenticate: Bearer realm="DatabricksRealm"`.
+- Missing Vector Search endpoints (`GET/DELETE /api/2.0/vector-search/endpoints/{name}`, or missing target endpoint on index create) return `404` with `error_code: "NOT_FOUND"`.
+- Missing Vector Search indexes and serving endpoints return `404` with `error_code: "RESOURCE_DOES_NOT_EXIST"`.
+- Error JSON envelopes include Google RPC `details` (`@type: "type.googleapis.com/google.rpc.RequestInfo"`).
+- Serving endpoint metadata includes `capabilities`, `config.served_entities[].foundation_model`, and `permission_level: "CAN_MANAGE"`.
 
 ## REST API Surface
 
@@ -14,7 +21,7 @@ No live Databricks Vector Search or serving endpoints were created during `0.1.0
 | `POST /oidc/v1/token` | Implemented | Supports `grant_type=client_credentials` via HTTP Basic auth, form encoding, or JSON; issues ephemeral CSPRNG HS256 JWTs. |
 | `GET /api/2.0/vector-search/endpoints` | Implemented | Returns `{ "endpoints": [...] }`. Requires `USE_ENDPOINT` privilege. |
 | `POST /api/2.0/vector-search/endpoints` | Implemented | Accepts `STANDARD` / `STORAGE_OPTIMIZED`; returns `ONLINE` status immediately. Requires `MANAGE`. |
-| `GET /api/2.0/vector-search/endpoints/{name}` | Implemented | Returns endpoint metadata or `404 RESOURCE_DOES_NOT_EXIST`. |
+| `GET /api/2.0/vector-search/endpoints/{name}` | Implemented | Returns endpoint metadata or `404 NOT_FOUND` (with RPC `details`). |
 | `DELETE /api/2.0/vector-search/endpoints/{name}` | Implemented | Rejects deletion while indexes remain attached (`400 INVALID_PARAMETER_VALUE`). |
 | `GET /api/2.0/vector-search/indexes` | Implemented | Optional `?endpoint_name=` filter; returns `{ "vector_indexes": [...] }`. |
 | `POST /api/2.0/vector-search/indexes` | Implemented | Supports `DIRECT_ACCESS` and `DELTA_SYNC`. Validates `schema_json` and attached endpoint existence. |
@@ -35,5 +42,5 @@ No live Databricks Vector Search or serving endpoints were created during `0.1.0
 - **Instant provisioning & sync:** Endpoints and indexes report `ONLINE` / `READY` immediately; `CONTINUOUS` Delta-Sync pipelines execute on-demand via `POST .../sync` or `vectorhoused sync`.
 - **Deterministic offline embeddings:** Default embedding endpoints (`vectorhouse-embed-128`, `databricks-bge-large-en`, `databricks-gte-large-en`) use SHA-256 signed feature hashing (unigrams, bigrams, character trigrams) rather than neural weights. Configure `gateway.ollama_url` for local neural embeddings/chat via Ollama.
 - **Filtered HNSW recall fallback:** If selective metadata filters or tombstones prevent the HNSW traversal from returning `k` matching rows, `vectorhouse-index` falls back to an exact filtered scan so local RAG tests remain deterministic.
-- **Error envelope extensions:** `4xx`/`5xx` JSON responses include `error_code` and `message` plus `error_id` and `request_id` (also returned in `x-request-id`).
-- **Out of scope for `0.1.0`:** Distributed sharded ANN clusters, in-process GPU embedding inference, SIMD distance kernels, memory-mapped HNSW graphs, and cloud Unity Catalog lineage.
+- **Error envelope extensions:** `4xx`/`5xx` JSON responses include `error_code` (`401` integer for unauthenticated, string otherwise), `message`, Google RPC `details` (`RequestInfo`), plus `error_id` and `request_id` (also returned in `x-request-id`).
+- **Out of scope for `0.1.1`:** Distributed sharded ANN clusters, in-process GPU embedding inference, SIMD distance kernels, memory-mapped HNSW graphs, and cloud Unity Catalog lineage.

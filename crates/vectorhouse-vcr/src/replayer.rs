@@ -161,7 +161,7 @@ impl VcrReplayer {
 
 /// Recursively verifies that `actual` preserves the JSON types and required keys of `expected`.
 ///
-/// For `error_code`, exact string equality is enforced so error shapes stay wire-compatible.
+/// For `error_code`, exact JSON equality (string or integer) is enforced so error shapes stay wire-compatible.
 pub fn compare_json_shape(path: &str, expected: &Value, actual: &Value, diffs: &mut Vec<String>) {
     match (expected, actual) {
         (Value::Object(exp), Value::Object(act)) => {
@@ -169,7 +169,7 @@ pub fn compare_json_shape(path: &str, expected: &Value, actual: &Value, diffs: &
                 let child = format!("{path}.{k}");
                 match act.get(k) {
                     Some(av) => {
-                        if k == "error_code" && ev.is_string() && ev != av {
+                        if k == "error_code" && ev != av {
                             diffs.push(format!(
                                 "{child}: error_code mismatch (expected {ev}, got {av})"
                             ));
@@ -241,6 +241,15 @@ mod tests {
             &mut diffs,
         );
         assert_eq!(diffs.len(), 2);
+
+        let mut int_diffs = Vec::new();
+        compare_json_shape(
+            "$",
+            &json!({"error_code": 401}),
+            &json!({"error_code": "UNAUTHENTICATED"}),
+            &mut int_diffs,
+        );
+        assert_eq!(int_diffs.len(), 1);
     }
 
     #[tokio::test]

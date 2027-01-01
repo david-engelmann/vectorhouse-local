@@ -16,7 +16,8 @@ pub use chat::{
 pub use embeddings::{embed_text, estimate_tokens};
 pub use error::GatewayError;
 pub use gateway::{
-    default_endpoints, EndpointTask, GatewayConfig, ServingEndpointInfo, ServingEndpointSpec,
+    default_endpoints, EndpointTask, GatewayConfig, ServedEntityInfo, ServedFoundationModel,
+    ServingEndpointCapabilities, ServingEndpointConfig, ServingEndpointInfo, ServingEndpointSpec,
     ServingEndpointState, ServingGateway,
 };
 pub use ollama::OllamaClient;

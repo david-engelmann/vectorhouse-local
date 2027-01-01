@@ -381,7 +381,7 @@ impl AppState {
     pub async fn get_endpoint(&self, name: &str) -> Result<VectorSearchEndpoint, ApiError> {
         let guard = self.catalog.read().await;
         let ep = guard.endpoints.get(name).ok_or_else(|| {
-            ApiError::NotFound(format!("Vector search endpoint `{name}` not found."))
+            ApiError::EndpointNotFound(format!("AI Search endpoint {name} not found."))
         })?;
         let mut cloned = ep.clone();
         cloned.num_indexes = guard
@@ -397,8 +397,8 @@ impl AppState {
         {
             let mut guard = self.catalog.write().await;
             if !guard.endpoints.contains_key(name) {
-                return Err(ApiError::NotFound(format!(
-                    "Vector search endpoint `{name}` not found."
+                return Err(ApiError::EndpointNotFound(format!(
+                    "AI Search endpoint {name} not found."
                 )));
             }
             let attached = guard
@@ -515,8 +515,8 @@ impl AppState {
         {
             let mut guard = self.catalog.write().await;
             if !guard.endpoints.contains_key(&req.endpoint_name) {
-                return Err(ApiError::NotFound(format!(
-                    "Vector search endpoint `{}` not found.",
+                return Err(ApiError::EndpointNotFound(format!(
+                    "AI Search endpoint {} not found.",
                     req.endpoint_name
                 )));
             }

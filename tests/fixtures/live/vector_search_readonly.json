@@ -1,0 +1,194 @@
+{
+  "version": 1,
+  "captured_at": "2027-01-01T16:50:20.509841+00:00",
+  "source": "databricks-readonly-probe",
+  "interactions": [
+    {
+      "name": "list_vector_search_endpoints",
+      "request": {
+        "method": "GET",
+        "path": "/api/2.0/vector-search/endpoints",
+        "headers": {
+          "authorization": "Bearer [REDACTED_TOKEN]"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "alt-svc": "clear",
+          "content-length": "2",
+          "content-type": "application/json",
+          "date": "Fri, 1 Jan 2027 16:50:19 GMT",
+          "server": "databricks",
+          "server-timing": "request_id;dur=0;desc=\"5da812d2-baad-4605-a2e0-333ae7f0b190\", client_protocol;dur=0;desc=\"HTTP/2\", request_ttfb_msec;dur=60",
+          "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+          "x-content-type-options": "nosniff",
+          "x-databricks-org-id": "[REDACTED_TOKEN]",
+          "x-request-id": "5da812d2-baad-4605-a2e0-333ae7f0b190"
+        },
+        "body": {}
+      },
+      "note": "Read-only list Vector Search endpoints probe"
+    },
+    {
+      "name": "get_missing_vector_search_endpoint",
+      "request": {
+        "method": "GET",
+        "path": "/api/2.0/vector-search/endpoints/__vectorhouse_probe_missing__",
+        "headers": {
+          "authorization": "Bearer [REDACTED_TOKEN]"
+        }
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "alt-svc": "clear",
+          "content-length": "235",
+          "content-type": "application/json",
+          "date": "Fri, 1 Jan 2027 16:50:19 GMT",
+          "server": "databricks",
+          "server-timing": "request_id;dur=0;desc=\"9f8700de-c434-45d6-ad76-0a95b00f114f\", client_protocol;dur=0;desc=\"HTTP/2\", request_ttfb_msec;dur=39",
+          "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+          "vary": "Accept-Encoding",
+          "x-content-type-options": "nosniff",
+          "x-databricks-org-id": "[REDACTED_TOKEN]",
+          "x-request-id": "9f8700de-c434-45d6-ad76-0a95b00f114f"
+        },
+        "body": {
+          "details": [
+            {
+              "@type": "type.googleapis.com/google.rpc.RequestInfo",
+              "request_id": "9f8700de-c434-45d6-ad76-0a95b00f114f",
+              "serving_data": ""
+            }
+          ],
+          "error_code": "NOT_FOUND",
+          "message": "AI Search endpoint __vectorhouse_probe_missing__ not found."
+        }
+      },
+      "note": "Read-only 404 error shape probe"
+    },
+    {
+      "name": "get_missing_vector_search_index",
+      "request": {
+        "method": "GET",
+        "path": "/api/2.0/vector-search/indexes/workspace.__vectorhouse_probe__.missing",
+        "headers": {
+          "authorization": "Bearer [REDACTED_TOKEN]"
+        }
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "alt-svc": "clear",
+          "content-length": "266",
+          "content-type": "application/json",
+          "date": "Fri, 1 Jan 2027 16:50:20 GMT",
+          "server": "databricks",
+          "server-timing": "request_id;dur=0;desc=\"eca84735-8811-4319-bac4-6f67064c2a79\", client_protocol;dur=0;desc=\"HTTP/2\", request_ttfb_msec;dur=257",
+          "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+          "vary": "Accept-Encoding",
+          "x-content-type-options": "nosniff",
+          "x-databricks-org-id": "[REDACTED_TOKEN]",
+          "x-request-id": "eca84735-8811-4319-bac4-6f67064c2a79"
+        },
+        "body": {
+          "details": [
+            {
+              "@type": "type.googleapis.com/google.rpc.RequestInfo",
+              "request_id": "eca84735-8811-4319-bac4-6f67064c2a79",
+              "serving_data": ""
+            }
+          ],
+          "error_code": "RESOURCE_DOES_NOT_EXIST",
+          "message": "Unity Catalog entity workspace.__vectorhouse_probe__.missing does not exist."
+        }
+      },
+      "note": "Read-only index 404 error shape probe"
+    },
+    {
+      "name": "list_serving_endpoints",
+      "request": {
+        "method": "GET",
+        "path": "/api/2.0/serving-endpoints",
+        "headers": {
+          "authorization": "Bearer [REDACTED_TOKEN]"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "alt-svc": "clear",
+          "content-length": "78392",
+          "content-type": "application/json",
+          "date": "Fri, 1 Jan 2027 16:50:20 GMT",
+          "server": "databricks",
+          "server-timing": "request_id;dur=0;desc=\"f3493c74-83f7-4d03-bdd9-170a698bed85\", client_protocol;dur=0;desc=\"HTTP/2\", request_ttfb_msec;dur=137",
+          "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+          "vary": "Accept-Encoding",
+          "x-content-type-options": "nosniff",
+          "x-databricks-org-id": "[REDACTED_TOKEN]",
+          "x-request-id": "f3493c74-83f7-4d03-bdd9-170a698bed85"
+        },
+        "body": {
+          "endpoints": [
+            {
+              "capabilities": {
+                "anthropic_reasoning": false,
+                "audio_input_translation": false,
+                "function_calling": true,
+                "image_input": true,
+                "image_output": false,
+                "long_context": true,
+                "openai_reasoning": true,
+                "priority_processing": true,
+                "video_input_translation": false
+              },
+              "config": {
+                "served_entities": [
+                  {
+                    "entity_name": "system.ai.databricks-gpt-6-astra",
+                    "foundation_model": {
+                      "ai_gateway_v2_supported": true,
+                      "api_types": [
+                        "mlflow/v1/chat/completions",
+                        "openai/v1/responses",
+                        "cursor/v1/chat/completions",
+                        "mlflow/v1/responses",
+                        "codex/v1/responses",
+                        "anthropic/v1/messages"
+                      ],
+                      "description": "GPT-6 Astra is OpenAI's frontier model for enterprise reasoning and structured document processing. It excels at complex document reasoning and parsing, while offering capable coding and agentic search performance. This model supports multimodal (text and image) inputs and a long context window. This endpoint is hosted by Databricks.",
+                      "display_name": "GPT-6 Astra",
+                      "docs": "https://docs.databricks.com/machine-learning/foundation-models/supported-models.html#gpt-6-astra",
+                      "input_price": "142.85714",
+                      "is_deprecated": false,
+                      "model_class": "gpt",
+                      "name": "system.ai.databricks-gpt-6-astra",
+                      "price": "714.28571",
+                      "price_unit": "DBUs per 1M tokens",
+                      "pricing_model": "Pay-per-token"
+                    },
+                    "name": "databricks-gpt-6-astra",
+                    "type": "FOUNDATION_MODEL"
+                  }
+                ]
+              },
+              "creation_timestamp": 1788480000000,
+              "endpoint_type": "FOUNDATION_MODEL_API",
+              "last_updated_timestamp": 1788480000000,
+              "name": "databricks-gpt-6-astra",
+              "permission_level": "CAN_MANAGE",
+              "state": {
+                "config_update": "NOT_UPDATING",
+                "ready": "READY"
+              },
+              "task": "llm/v1/chat"
+            }
+          ]
+        }
+      },
+      "note": "Read-only Mosaic AI Gateway / Serving Endpoints list probe"
+    }
+  ]
+}

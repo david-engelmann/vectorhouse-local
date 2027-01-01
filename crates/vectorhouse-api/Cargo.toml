@@ -37,8 +37,8 @@ tokio-rustls.workspace = true
 toml.workspace = true
 tracing.workspace = true
 uuid.workspace = true
-vectorhouse-gateway = { version = "0.1.0", path = "../vectorhouse-gateway" }
-vectorhouse-index = { version = "0.1.0", path = "../vectorhouse-index" }
+vectorhouse-gateway = { version = "0.1.1", path = "../vectorhouse-gateway" }
+vectorhouse-index = { version = "0.1.1", path = "../vectorhouse-index" }
 
 [dev-dependencies]
 proptest.workspace = true

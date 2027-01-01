@@ -27,6 +27,40 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Test workspace
         run: cargo test --workspace
+      - name: Live daemon E2E smoke (Python quickstart, strict-diff VCR & TLS init)
+        run: |
+          cargo build --bin vectorhoused
+          rm -rf /tmp/vh-ci-data /tmp/vh-tls-test.toml .vectorhouse-certs
+          ./target/debug/vectorhoused serve --bind 127.0.0.1:18084 --data-dir /tmp/vh-ci-data > /tmp/vh-ci.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true; rm -rf /tmp/vh-ci-data /tmp/vh-tls-test.toml /tmp/vh-ci.log .vectorhouse-certs' EXIT
+          for _ in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:18084/healthz > /dev/null; then
+              break
+            fi
+            sleep 0.5
+          done
+          curl -sf http://127.0.0.1:18084/healthz > /dev/null
+          VECTORHOUSE_URL=http://127.0.0.1:18084 python3 examples/python_sdk_quickstart.py
+          ADMIN_TOKEN=$(python3 -c '
+          import json, urllib.parse, urllib.request
+          data = urllib.parse.urlencode({
+              "grant_type": "client_credentials",
+              "client_id": "local-admin",
+              "client_secret": "local-dev-admin",
+          }).encode()
+          req = urllib.request.Request("http://127.0.0.1:18084/oidc/v1/token", data=data, method="POST")
+          with urllib.request.urlopen(req, timeout=5) as resp:
+              print(json.loads(resp.read().decode())["access_token"])
+          ')
+          VECTORHOUSE_TOKEN="$ADMIN_TOKEN" ./target/debug/vectorhoused vcr-replay --fixtures tests/fixtures/contract --target http://127.0.0.1:18084 --strict-diff
+          VECTORHOUSE_TOKEN="$ADMIN_TOKEN" ./target/debug/vectorhoused vcr-replay --fixtures tests/fixtures/live --target http://127.0.0.1:18084 --strict-diff
+          kill -TERM "$SERVER_PID"
+          wait "$SERVER_PID"
+          ./target/debug/vectorhoused init --out /tmp/vh-tls-test.toml --tls --force
+          test -s .vectorhouse-certs/server.crt
+          test -s .vectorhouse-certs/server.key
+          rm -rf /tmp/vh-ci-data /tmp/vh-tls-test.toml /tmp/vh-ci.log .vectorhouse-certs
       - name: Doc check
         env:
           RUSTDOCFLAGS: "-D warnings"

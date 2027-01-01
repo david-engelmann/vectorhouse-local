@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>vectorhouse-local Console — vectorhoused 0.1.0</title>
+  <title>vectorhouse-local Console — vectorhoused 0.1.1</title>
   <style>
     :root {
       --bg: #09090b;
@@ -114,7 +114,7 @@
     <div class="brand">
       <span class="badge">vectorhoused</span>
       <span>vectorhouse-local Console</span>
-      <span class="pill">v0.1.0</span>
+      <span class="pill">v0.1.1</span>
     </div>
     <div class="head-right">
       <span id="health-pill" class="pill">checking /healthz...</span>
@@ -151,7 +151,7 @@
         <button onclick="refreshAll()">Refresh State</button>
         <span id="auth-status" class="status-line mono"></span>
       </div>
-      <p class="hint">Mint a local HS256 JWT via <code>POST /oidc/v1/token</code>. Try creating an endpoint or viewing the audit log as <code>local-reader</code> to observe Databricks-compatible <code>403 PERMISSION_DENIED</code> envelopes, or clear the token for <code>401 UNAUTHENTICATED</code>.</p>
+      <p class="hint">Mint a local HS256 JWT via <code>POST /oidc/v1/token</code>. Try creating an endpoint or viewing the audit log as <code>local-reader</code> to observe Databricks-compatible <code>403 PERMISSION_DENIED</code> envelopes, or clear the token for <code>401</code> (<code>error_code: 401</code>).</p>
     </section>
 
     <div class="grid-2">

@@ -39,7 +39,7 @@
 | **Pure-Rust HNSW + Hybrid RRF + Reranker** | Deterministic HNSW graph + exact scan (`cosine`, `dot_product`, `l2`), filtered-recall fallback, SQL-like `filter_string` + Databricks `filters_json` evaluators, BM25 + RRF, `query_vector_sparse`, and deterministic `columns_to_rerank`. |
 | **Local Mosaic AI Gateway** | `/serving-endpoints/{name}/invocations` serving deterministic unit-norm offline embeddings, mock chat completions, opt-in Ollama pass-through, token-bucket rate limiting (`429`), and secret-scrubbed payload audit logs. |
 | **Security, TLS/mTLS & Fault Injection** | Local `/oidc/v1/token` OAuth 2.0 JWTs (ephemeral CSPRNG key), UC RBAC (`401`/`403`), native TLS/mTLS (`--tls` / `[tls]`), live fault injection (`/api/2.0/vectorhouse/fault`), embedded Web Console (`/`), and Prometheus `/metrics`. |
-| **VCR Secret Safety** | `vectorhouse-vcr` scrubs tokens, JWTs, AWS keys, signed URLs, emails, and Databricks workspace hosts before saving cassettes and fails CI on any leak or `--strict-diff` mismatch. |
+| **VCR Secret Safety** | `vectorhouse-vcr` scrubs tokens, JWTs, AWS keys, signed URLs, emails, and Databricks workspace hosts before saving cassettes and verifies **0 `--strict-diff` mismatches** against both synthetic contract and scrubbed live Databricks read-only cassettes in CI. |
 
 ---
 
@@ -199,8 +199,8 @@ Offline deterministic embeddings and mock chat completions are enabled by defaul
 - [CHANGELOG.md](CHANGELOG.md) — Release notes
 
 ## Part of [localhouse.dev](https://localhouse.dev)
-- [`zerobus-local`](https://zerobus.localhouse.dev) · [`pipesql-rs`](https://pipesql.localhouse.dev) · [`opensharing-rs`](https://opensharing.localhouse.dev) · [`icegauge`](https://icegauge.localhouse.dev) · [`lakewatch-local`](https://lakewatch.localhouse.dev)
-- Next lanes: `localhouse-cli`, `vectorhouse-local`, `sqlhouse-local`, `lakeflow-local`
+- [`zerobus-local`](https://zerobus.localhouse.dev) · [`pipesql-rs`](https://pipesql.localhouse.dev) · [`opensharing-rs`](https://opensharing.localhouse.dev) · [`icegauge`](https://icegauge.localhouse.dev) · [`lakewatch-local`](https://lakewatch.localhouse.dev) · [`vectorhouse-local`](https://david-engelmann.github.io/vectorhouse-local/)
+- Next lanes: `localhouse-cli`, `sqlhouse-local`, `lakeflow-local`
 
 ## License
 MIT — see [LICENSE](LICENSE).

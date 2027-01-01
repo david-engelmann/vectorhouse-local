@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "captured_at": "2027-01-01T16:50:21.262305+00:00",
+  "source": "databricks-unauth-probe",
+  "interactions": [
+    {
+      "name": "unauthenticated_list_vector_search_endpoints",
+      "request": {
+        "method": "GET",
+        "path": "/api/2.0/vector-search/endpoints",
+        "headers": {}
+      },
+      "response": {
+        "status": 401,
+        "headers": {
+          "alt-svc": "clear",
+          "content-length": "144",
+          "content-type": "application/json; charset=utf-8",
+          "date": "Fri, 01 Jan 2027 16:50:20 GMT",
+          "server": "databricks",
+          "server-timing": "request_id;dur=0;desc=\"34454a9e-25b9-444a-92b5-1bbdc258bddb\", client_protocol;dur=0;desc=\"HTTP/2\", request_ttfb_msec;dur=4",
+          "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+          "vary": "Accept-Encoding",
+          "www-authenticate": "Bearer realm=\"DatabricksRealm\"",
+          "x-content-type-options": "nosniff",
+          "x-databricks-org-id": "[REDACTED_TOKEN]",
+          "x-databricks-reason-phrase": "Credential was not sent or was of an unsupported type for this API.",
+          "x-request-id": "34454a9e-25b9-444a-92b5-1bbdc258bddb"
+        },
+        "body": {
+          "error_code": 401,
+          "message": "Credential was not sent or was of an unsupported type for this API. [ReqId: 34454a9e-25b9-444a-92b5-1bbdc258bddb]"
+        }
+      },
+      "note": "Read-only unauthenticated 401 error shape probe"
+    }
+  ]
+}

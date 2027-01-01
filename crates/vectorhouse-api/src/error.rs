@@ -3,6 +3,7 @@
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
+use serde_json::{json, Value};
 use thiserror::Error;
 use uuid::Uuid;
 use vectorhouse_gateway::GatewayError;
@@ -11,14 +12,17 @@ use vectorhouse_index::IndexError;
 /// JSON error envelope matching Databricks REST API error shapes.
 #[derive(Debug, Serialize)]
 pub struct DatabricksErrorBody {
-    /// Machine-readable Databricks error code (e.g. `UNAUTHENTICATED`, `PERMISSION_DENIED`).
-    pub error_code: String,
+    /// Machine-readable Databricks error code (`401` integer for unauthenticated requests,
+    /// or string codes such as `NOT_FOUND`, `RESOURCE_DOES_NOT_EXIST`, `PERMISSION_DENIED`).
+    pub error_code: Value,
     /// Human-readable error message.
     pub message: String,
     /// Unique error identifier for correlation.
     pub error_id: String,
     /// Request identifier echoed in `x-request-id`.
     pub request_id: String,
+    /// Structured RPC error details matching live Databricks responses.
+    pub details: Vec<Value>,
 }
 
 /// Typed error returned by HTTP handlers in `vectorhouse-api`.
@@ -32,7 +36,11 @@ pub enum ApiError {
     #[error("{0}")]
     PermissionDenied(String),
 
-    /// Endpoint, index, or serving endpoint not found (`404`).
+    /// Vector Search endpoint not found (`404` / `NOT_FOUND`).
+    #[error("{0}")]
+    EndpointNotFound(String),
+
+    /// Index or serving endpoint not found (`404` / `RESOURCE_DOES_NOT_EXIST`).
     #[error("{0}")]
     NotFound(String),
 
@@ -64,44 +72,73 @@ pub enum ApiError {
 
 impl ApiError {
     /// Maps this error to `(HTTP status, Databricks error_code, optional Retry-After)`.
-    pub fn wire_parts(&self) -> (StatusCode, &'static str, Option<u64>) {
+    pub fn wire_parts(&self) -> (StatusCode, Value, Option<u64>) {
         match self {
-            ApiError::Unauthenticated(_) => (StatusCode::UNAUTHORIZED, "UNAUTHENTICATED", None),
-            ApiError::PermissionDenied(_) => (StatusCode::FORBIDDEN, "PERMISSION_DENIED", None),
-            ApiError::NotFound(_) => (StatusCode::NOT_FOUND, "RESOURCE_DOES_NOT_EXIST", None),
-            ApiError::AlreadyExists(_) => {
-                (StatusCode::BAD_REQUEST, "RESOURCE_ALREADY_EXISTS", None)
+            ApiError::Unauthenticated(_) => (StatusCode::UNAUTHORIZED, json!(401), None),
+            ApiError::PermissionDenied(_) => {
+                (StatusCode::FORBIDDEN, json!("PERMISSION_DENIED"), None)
             }
-            ApiError::InvalidParameter(_) => {
-                (StatusCode::BAD_REQUEST, "INVALID_PARAMETER_VALUE", None)
-            }
+            ApiError::EndpointNotFound(_) => (StatusCode::NOT_FOUND, json!("NOT_FOUND"), None),
+            ApiError::NotFound(_) => (
+                StatusCode::NOT_FOUND,
+                json!("RESOURCE_DOES_NOT_EXIST"),
+                None,
+            ),
+            ApiError::AlreadyExists(_) => (
+                StatusCode::BAD_REQUEST,
+                json!("RESOURCE_ALREADY_EXISTS"),
+                None,
+            ),
+            ApiError::InvalidParameter(_) => (
+                StatusCode::BAD_REQUEST,
+                json!("INVALID_PARAMETER_VALUE"),
+                None,
+            ),
             ApiError::RateLimited {
                 retry_after_secs, ..
             } => (
                 StatusCode::TOO_MANY_REQUESTS,
-                "REQUEST_LIMIT_EXCEEDED",
+                json!("REQUEST_LIMIT_EXCEEDED"),
                 Some(*retry_after_secs),
             ),
-            ApiError::Internal(_) => (StatusCode::INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", None),
-            ApiError::ServiceUnavailable(_) => {
-                (StatusCode::SERVICE_UNAVAILABLE, "SERVICE_UNAVAILABLE", None)
-            }
+            ApiError::Internal(_) => (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                json!("INTERNAL_ERROR"),
+                None,
+            ),
+            ApiError::ServiceUnavailable(_) => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                json!("SERVICE_UNAVAILABLE"),
+                None,
+            ),
         }
     }
 }
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
+        let is_unauth = matches!(self, ApiError::Unauthenticated(_));
         let (status, error_code, retry_after) = self.wire_parts();
         let req_id = Uuid::new_v4().to_string();
         let err_id = Uuid::new_v4().to_string();
         let body = DatabricksErrorBody {
-            error_code: error_code.to_string(),
+            error_code,
             message: self.to_string(),
             error_id: err_id,
             request_id: req_id.clone(),
+            details: vec![json!({
+                "@type": "type.googleapis.com/google.rpc.RequestInfo",
+                "request_id": req_id,
+                "serving_data": ""
+            })],
         };
         let mut resp = (status, axum::Json(body)).into_response();
+        if is_unauth {
+            resp.headers_mut().insert(
+                header::WWW_AUTHENTICATE,
+                HeaderValue::from_static("Bearer realm=\"DatabricksRealm\""),
+            );
+        }
         if let Ok(hv) = HeaderValue::from_str(&req_id) {
             resp.headers_mut().insert("x-request-id", hv);
         }
